@@ -195,7 +195,7 @@ fn a_regi_helyen_ujra_letrehozott_mappa_mellett_a_horgony_nem_irodik_at() -> Ere
         .join("máshol")
         .join("képek");
     fs::create_dir_all(uj.parent().ok_or("nincs szülő")?)?;
-    fs::rename(&k.gyoker, &uj)?;
+    crate::lomtar::atnevez_kivarva(&k.gyoker, &uj)?;
     fs::create_dir(&k.gyoker)?;
     let kapu = k.p.kezelo.mentes_kapu();
     let mut orzo = kapu.zar(&k.gyoker);
@@ -242,7 +242,7 @@ fn az_almappa_athelyezesekor_a_kizart_almappa_az_uj_helyen_is_kizart_marad() -> 
     let forras = k.mappa("Nyári képek");
     listak_irasa(&k, &forras)?;
     let uj = k.mappa("Cél mappa").join("Nyári képek");
-    fs::rename(&forras, &uj)?;
+    crate::lomtar::atnevez_kivarva(&forras, &uj)?;
     // a régi néven újra mappa áll, de ez nem a figyelt gyökér: a listák átíródnak
     fs::create_dir_all(&forras)?;
     let mut figyelo_sor = Vec::new();

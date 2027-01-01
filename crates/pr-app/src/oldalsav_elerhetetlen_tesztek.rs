@@ -80,7 +80,7 @@ fn a_nem_elerheto_mappa_jelolt_kattintasra_tajekoztat_es_visszatereskor_tisztul(
 
     // a külső gyökér leválik: üres csatolási pont marad a helyén, azonos
     // eszközön, a program újraindul
-    std::fs::rename(&kulso, &kulso_el).map_err(|hiba| hiba.to_string())?;
+    crate::lomtar::atnevez_kivarva(&kulso, &kulso_el).map_err(|hiba| hiba.to_string())?;
     std::fs::create_dir(&kulso).map_err(|hiba| hiba.to_string())?;
     let bejart = fa_beolvas_figyelt_gyokerekkel(&helyi, &jeloltek, &[]);
     assert!(
@@ -238,7 +238,7 @@ fn a_nem_elerheto_mappa_jelolt_kattintasra_tajekoztat_es_visszatereskor_tisztul(
 
     // a gyökér visszatérésekor a következő mérés törli a jelölést
     std::fs::remove_dir(&kulso).map_err(|hiba| hiba.to_string())?;
-    std::fs::rename(&kulso_el, &kulso).map_err(|hiba| hiba.to_string())?;
+    crate::lomtar::atnevez_kivarva(&kulso_el, &kulso).map_err(|hiba| hiba.to_string())?;
     assert_eq!(
         figyelo.frissites(&masodik, kezdet + Duration::from_secs(9)),
         None,
@@ -495,7 +495,7 @@ fn az_eltunt_figyelt_gyoker_piros_hibasavot_kap_1261() -> Result<(), String> {
     proba.kezelo.utem(&proba.app);
 
     // ellenpróba: a gyökér megvan, csak az almappa tűnik el valóban, piros sáv nincs
-    std::fs::rename(&almappa, &almappa_el).map_err(|hiba| hiba.to_string())?;
+    crate::lomtar::atnevez_kivarva(&almappa, &almappa_el).map_err(|hiba| hiba.to_string())?;
     assert_eq!(figyelo.eltunt_frissites(kezdet), None, "első mérés");
     proba.lecsatol();
     assert!(

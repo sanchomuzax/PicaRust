@@ -95,7 +95,7 @@ fn irasvedett_mappanal_az_irasvedett_ablak_nyilik_931() -> Result<(), String> {
         let mut p = nezo(&album, &foto)?;
         // Nem írható mappa minden rendszeren és rendszergazdaként is: a mappa nincs a helyén
         // (PicasaPy `is_folder_writable`).
-        std::fs::rename(&album, &elrejtve).map_err(|h| h.to_string())?;
+        crate::lomtar::atnevez_kivarva(&album, &elrejtve).map_err(|h| h.to_string())?;
         p.kattint(221.0, 216.0); // Automatikus szín
         p.varj("írásvédett ablak", |p| ablak(p) == 1)?;
         assert_eq!(p.app.global::<HibasavAllapot>().get_szoveg(), "");
