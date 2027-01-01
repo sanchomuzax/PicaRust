@@ -46,6 +46,11 @@ impl Allapot {
         self.utak(self.kijelolt_sorrend.iter().copied())
     }
 
+    /// Ki van-e jelölve a kép (#1015: a Ctrl+Alt csak kijelölt képet mutat).
+    pub(crate) fn kijelolt_e(&self, id: usize) -> bool {
+        self.kijelolt.contains(&id)
+    }
+
     /// A rács szerinti első kijelölt kép.
     pub(crate) fn kijelolt_elso(&self) -> Option<usize> {
         self.kijelolt
