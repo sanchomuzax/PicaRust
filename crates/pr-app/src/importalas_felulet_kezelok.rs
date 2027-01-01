@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use slint::ComponentHandle;
 
@@ -15,6 +16,7 @@ use crate::importalas_felulet_beallitas::{
 use crate::importalas_felulet_munkas::ImportMunkaEsemeny;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::AppWindow;
+use crate::AthelyezesAllapot;
 
 use super::{ImportalasBelso, ImportalasKezelo};
 impl ImportalasKezelo {
@@ -23,8 +25,7 @@ impl ImportalasKezelo {
     }
 }
 
-/// A főablak bezárási kérése futó import alatt: igaz, ha az ablaknak nyitva kell maradnia, mert
-/// a kérdés megjelent. A "Kilépés most" egyszer átengedi a következő kérést.
+/// A főablak bezárási kérése futó háttérmunka alatt (#1007): igaz, ha nyitva marad.
 pub(crate) fn bezarast_visszatart(app: &slint::Weak<AppWindow>) -> bool {
     let Some(app) = app.upgrade() else {
         return false;
@@ -38,12 +39,33 @@ pub(crate) fn bezarast_visszatart(app: &slint::Weak<AppWindow>) -> bool {
     } else if importalas.get_nyitva() && importalas.get_all_engedelyezett() {
         importalas.set_bezaras_elotti_kerdes(true);
         true
-    } else if importalas.get_importalas_fut() {
+    } else if hattermunka_fut(&app) {
         importalas.set_foablak_bezaras_kerdes(true);
         true
     } else {
         false
     }
+}
+
+thread_local! {
+    /// Nyitva van-e a mappaáthelyezés célválasztója: ilyenkor még nem fut semmi (#1007).
+    static MAPPA_VALASZTAS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+pub(crate) fn mappa_valasztas_allit(nyitva: bool) {
+    MAPPA_VALASZTAS.with(|v| v.set(nyitva));
+}
+/// Fut-e importálás, exportálás, mappaáthelyezés vagy csoportos írás (#1007).
+fn hattermunka_fut(app: &AppWindow) -> bool {
+    app.global::<ImportalasAllapot>().get_importalas_fut()
+        || (app.global::<AthelyezesAllapot>().get_mappa_mozog()
+            && !MAPPA_VALASZTAS.with(std::cell::Cell::get))
+        || crate::exportalas::export_fut()
+        || csoportos_iras_fut()
+}
+fn csoportos_iras_fut() -> bool {
+    let (ki, be) = std::sync::mpsc::channel();
+    crate::felulet::csoportos_szerkesztes_felulet::jelzes_ha_kesz(ki);
+    be.try_recv().is_err()
 }
 
 /// A kétképes A/A nézet kérdése bezárás előtt: igaz, ha a két fél eltér, és a válaszra várni kell.
@@ -78,6 +100,7 @@ pub(crate) fn esemenyhurokkal_kilepes_importtal(
     import_varakozas: Option<&crate::importalas_felulet_munkas::ImportVarakozas>,
 ) -> Result<(), slint::PlatformError> {
     esemenyhurok()?;
+    export_bevarasa(Duration::from_secs(8));
     crate::felulet::oldalsav_felulet::kilepesi_kor(
         iro,
         varakozas,
@@ -86,6 +109,21 @@ pub(crate) fn esemenyhurokkal_kilepes_importtal(
         false,
     );
     Ok(())
+}
+
+/// A futó export bevárása kilépéskor határidővel (#1007).
+pub(crate) fn export_bevarasa(hatarido: Duration) -> bool {
+    let kezdet = Instant::now();
+    while crate::exportalas::export_fut() && kezdet.elapsed() < hatarido {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    if crate::exportalas::export_fut() {
+        crate::exportalas::hatarido_rendezes();
+        crate::naplo("kilépés: az export bevárása határidő után véget ért");
+        false
+    } else {
+        true
+    }
 }
 
 pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<ImportalasBelso>>) {
@@ -139,6 +177,7 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
+            crate::exportalas::leallitas_kerese();
             if let Some(ref megszakit) = belso.borrow().import_megszakit {
                 megszakit.store(true, std::sync::atomic::Ordering::Relaxed);
             }
@@ -170,7 +209,12 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             belso.borrow_mut().bezaras_import_utan = false;
             let globalis = app.global::<ImportalasAllapot>();
             globalis.set_bezaras_elotti_kerdes(false);
+            // a panel előbb zárul, utána jön a háttérmunka kérdése (PicasaPy)
             globalis.set_nyitva(false);
+            if hattermunka_fut(&app) {
+                globalis.set_foablak_bezaras_kerdes(true);
+                return;
+            }
             app.window()
                 .dispatch_event(slint::platform::WindowEvent::CloseRequested);
             globalis.invoke_foablak_kilepes();
@@ -589,3 +633,6 @@ fn mappa_belseje(mappa: &str) -> String {
         format!("{mappa}{}", std::path::MAIN_SEPARATOR)
     }
 }
+#[cfg(test)]
+#[path = "importalas_felulet_kezelok_tesztek.rs"]
+mod hattermunka_tesztek;

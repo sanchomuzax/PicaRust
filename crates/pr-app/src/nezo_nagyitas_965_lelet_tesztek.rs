@@ -425,11 +425,16 @@ fn tdd965_a_rendes_nezo_a_fajl_valodi_keppontjait_rajzolja() -> Result<(), Strin
     let forras = egyedi();
     let vagott = image::imageops::crop_imm(&forras, 600, 400, 1200, 800).to_image();
     let forgatott = image::imageops::rotate90(&vagott);
+    let masik_irany = image::imageops::rotate270(&vagott);
     let ini = "[a.png]\nfilters=crop64=1,40004000c000c000;\n\
                crop=rect64(40004000c000c000)\nrotate=rotate(1)\n";
+    let ini_270 = "[a.png]\nfilters=crop64=1,40004000c000c000;\n\
+                   crop=rect64(40004000c000c000)\nrotate=rotate(3)\n";
     let esetek = [
         ("sima", None, &forras, None),
         ("forgatott-vagott", Some(ini), &forgatott, None),
+        // a PicasaPy `test_1_az_1_forgatott_kepnel_3760.py` mindkét iránya (#1116)
+        ("forgatott-270", Some(ini_270), &masik_irany, None),
         ("eszkozzel", Some(ini), &forgatott, Some("retouch")),
     ];
     for (nev, ini, vart, eszkoz) in esetek {

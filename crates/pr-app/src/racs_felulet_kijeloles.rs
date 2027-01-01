@@ -364,6 +364,19 @@ mod billentyu_tesztek {
     }
 
     #[test]
+    fn a_kijeloles_torlese_minden_kepet_elenged() -> Result<(), String> {
+        let mut proba = Proba::ket_mappas()?;
+        proba.kep_kattintas(0, &[])?;
+        proba.kep_kattintas(1, &[Key::Control])?;
+        assert_eq!(proba.kijelolt(), [0, 1]);
+        proba.app.invoke_kijeloles_torles();
+        proba.kezelo.utem(&proba.app);
+        assert_eq!(proba.kijelolt(), Vec::<usize>::new());
+        assert_eq!(proba.app.get_kijelolt_db(), 0);
+        Ok(())
+    }
+
+    #[test]
     fn nyitott_parbeszed_mogott_a_kijeloles_nem_mozdul() -> Result<(), String> {
         let mut proba = Proba::ket_mappas()?;
         proba.kep_kattintas(2, &[])?;

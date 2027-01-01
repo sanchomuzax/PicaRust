@@ -234,6 +234,7 @@ pub(crate) fn indulo_beallitas_alkalmazasa(app: &AppWindow, indulo: &InduloBeall
     let ertekek = BeallitasErtekek::taroltbol(&indulo.tarolt, &indulo.rendszer_mappak);
     ertekek.allapotra(app);
     kapcsolok_alkalmazasa(app, ertekek.segedjelolesek, ertekek.effektusok);
+    crate::racs_elonezet_felulet::indulo_beallitas(app, indulo.tarolt.opciok.elonezet.as_deref());
 }
 
 fn kapcsolok_alkalmazasa(app: &AppWindow, segedjelolesek: bool, effektusok: bool) {

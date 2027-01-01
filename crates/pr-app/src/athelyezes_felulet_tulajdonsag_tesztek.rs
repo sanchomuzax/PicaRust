@@ -584,7 +584,21 @@ fn a_tulajdonsagok_ablaka_a_picasapy_kepevel_egyezik() -> Eredmeny {
     let mappa = m.mappa.clone();
     m.duplan_a_soron(&mappa)?;
     m.var_nyitva()?;
-    m.pillanatkep()?;
+    // a mutató a mappasoron maradt: a sor súgója a nyitott ablak fölött nem jelenhet meg (#1261)
+    let hatarido = std::time::Instant::now() + std::time::Duration::from_millis(900);
+    while std::time::Instant::now() < hatarido {
+        m.pillanatkep()?;
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let sugo =
+        m.k.p
+            .app
+            .global::<crate::felulet_generalt::MappaSugoAllapot>();
+    assert!(
+        !sugo.get_szoveg().is_empty(),
+        "a mutató nem a mappasoron áll"
+    );
+    assert!(!sugo.get_lathato(), "a súgó a párbeszéd fölé rajzolódott");
     let nyitott = m.pillanatkep()?;
     let mut hibak = String::new();
     let mut gyujt = |eredmeny: Eredmeny| {

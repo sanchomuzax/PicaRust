@@ -5,6 +5,7 @@ use slint::{ModelRc, SharedString, VecModel};
 use crate::picasa_atvetel::{AdatImportAllapot, JavasoltMappa, KeresesiMod, PicasaAtvetel};
 use crate::{AppWindow, PicasaMappaAjanlat};
 
+use super::uzenetek::hiba_szovege_tordelve;
 use super::Allapot;
 
 pub(crate) fn kepernyokep_dialogus_minta(app: &AppWindow, nev: &str) -> bool {
@@ -61,6 +62,8 @@ pub(super) fn javaslatokat_frissit(app: &AppWindow, javaslatok: &[JavasoltMappa]
 pub(super) fn adatimport_feluletet_frissit(app: &AppWindow, allapot: &AdatImportAllapot) {
     let cimsor = allapot.statusz().cimsor_szovege();
     let gombok = allapot.gombok();
+    // a címsor tiszta szöveg, a sorokra törhető alak csak megjelenítésre szolgál (#1206)
+    app.set_picasa_import_headline_tordelt(hiba_szovege_tordelve(&cimsor).into());
     app.set_picasa_import_headline(cimsor.into());
     app.set_picasa_import_result(allapot.eredmeny_szoveg().into());
     app.set_picasa_import_video_dates(if allapot.videodatum_latszik() {

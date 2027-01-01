@@ -319,6 +319,7 @@ fn a_lanc_bovitese_a_picasapy_szerint() -> Eredmeny {
         "menuBatchWarmify",
         "menuBatchFilmGrain",
         "menuBatchBlackWhite",
+        "menuBatchAutoRedeye",
         "menuPictureShowText",
         "menuPictureHideText",
         "menuEditUndoBatchEdit",
@@ -326,9 +327,6 @@ fn a_lanc_bovitese_a_picasapy_szerint() -> Eredmeny {
         assert_eq!(parancs(azonosito).map(|p| p.azonosito()), Some(azonosito));
     }
     assert_eq!(parancs("menuBatchRename"), None);
-    // a `redeye=1;` egymagában a PicasaPy-ban és itt sem változtat a képen (`redeye.rs`): a
-    // javításhoz a szemek felismerése kell, addig a tétel szürke
-    assert_eq!(parancs("menuBatchAutoRedeye"), None);
     Ok(())
 }
 #[test]
@@ -343,6 +341,7 @@ fn tiz_csoportos_pont_ini_bajtra() -> Eredmeny {
         ("menuBatchWarmify", "warm=1;"),
         ("menuBatchFilmGrain", "grain2=1;"),
         ("menuBatchBlackWhite", "bw=1;"),
+        ("menuBatchAutoRedeye", "redeye=1;"),
         ("menuBatchRotateRight", "rotate=rotate(1)"),
         ("menuBatchRotateLeft", "rotate=rotate(3)"),
     ];
@@ -655,6 +654,23 @@ fn nezo_celkep_nelkul_szurke_es_a_nezo_kepere_hat() -> Eredmeny {
     var(&mut proba, "filmszemcse és kontraszt", |_| {
         ini(&mappa).contains("filters=grain2=1;autolight=1;")
     })?;
+    // a vörösszem tételnek nincs csempéje: nézőben is a köteg kapcsolja, és a köteg
+    // visszavonása veszi vissza
+    proba.menupont_kattintas("menuPicture", "menuBatchAutoRedeye")?;
+    var(&mut proba, "nézőbeli vörösszem", |_| {
+        van_visszavonas() && ini(&mappa).contains("filters=grain2=1;autolight=1;redeye=1;")
+    })?;
+    let kesz_elotte = super::teszt_kesz_sorszam();
+    proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
+    var(&mut proba, "nézőbeli vörösszem visszavonása", |_| {
+        !van_visszavonas() && !ini(&mappa).contains("redeye")
+    })?;
+    // a kész köteg üzenete a nézőt újraolvastatja, addig a szerkesztő nem fogad kérést; az ini
+    // hamarabb kész, mint az üzenet, ezért a sorszámot is nézzük
+    var(&mut proba, "a néző újra szerkeszthető", |proba| {
+        super::teszt_kesz_sorszam() > kesz_elotte
+            && proba.app.get_szerkeszto_allapot().szerkesztheto
+    })?;
     // az élesítés a csempéje beállítópaneljét nyitja, addig a többi effekt szürke
     proba.menupont_kattintas("menuPicture", "menuBatchSharpen")?;
     assert!(proba
@@ -662,6 +678,17 @@ fn nezo_celkep_nelkul_szurke_es_a_nezo_kepere_hat() -> Eredmeny {
         .global::<crate::EffektAllapot>()
         .get_param_panel_nyitva());
     assert!(!elerheto(&proba, "menuBatchSepia"));
+    assert!(!elerheto(&proba, "menuBatchAutoRedeye"));
+    // közvetlen kérésre sem fut nyitott paraméterpanelnél: a sor kiürülése
+    // után olvasunk, nem az írás előtti állapotot
+    proba
+        .app
+        .global::<crate::MenuAllapot>()
+        .invoke_csoportos_kerve("menuBatchAutoRedeye".into());
+    var(&mut proba, "a sor kiürülése", |proba| {
+        !super::sor_kapu::fuggo_effekt() && !panel(proba).get_aktiv()
+    })?;
+    assert!(!ini(&mappa).contains("redeye"), "{}", ini(&mappa));
     assert!(proba.app.global::<TarsitasAllapot>().get_hiba().is_empty());
     Ok(())
 }

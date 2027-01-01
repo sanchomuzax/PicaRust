@@ -61,22 +61,33 @@ pub fn read_pmp_column(path: &Path, oszlop: Option<&str>) -> Result<PmpColumn, P
         .map_err(|_| PmpFormatError("A PMP rekordok száma túl nagy".to_string()))?;
 
     if magic != MAGIC {
-        return Err(PmpFormatError(format!("Érvénytelen PMP magic: {magic:#x}")));
+        return Err(PmpFormatError(format!(
+            "Érvénytelen PMP magic ({magic:#x}): {}",
+            path.display()
+        )));
     }
     if field_type != field_type_repeat {
-        return Err(PmpFormatError(
-            "A két PMP mezőtípus nem egyezik".to_string(),
-        ));
+        return Err(PmpFormatError(format!(
+            "A két PMP mezőtípus nem egyezik ({field_type:#x} != {field_type_repeat:#x}): {}",
+            path.display()
+        )));
     }
     if const_a != CONST_1332 || const_b != CONST_1332 || const_2 != CONST_2 {
-        return Err(PmpFormatError("Váratlan PMP fejléc-konstans".to_string()));
+        return Err(PmpFormatError(format!(
+            "Váratlan PMP fejléc-konstans: {}",
+            path.display()
+        )));
     }
-    ellenoriz_oszlop_tipust(oszlop, field_type)?;
+    ellenoriz_oszlop_tipust(oszlop, field_type, path)?;
     let values = read_records(&data, field_type, count, path)?;
     Ok(PmpColumn { field_type, values })
 }
 
-fn ellenoriz_oszlop_tipust(oszlop: Option<&str>, talalt: u16) -> Result<(), PmpFormatError> {
+fn ellenoriz_oszlop_tipust(
+    oszlop: Option<&str>,
+    talalt: u16,
+    path: &Path,
+) -> Result<(), PmpFormatError> {
     let elvart = match oszlop {
         Some("caption" | "rotate" | "filters" | "deferredface" | "deferredregion" | "geoview") => {
             Some(0x00)
@@ -88,9 +99,10 @@ fn ellenoriz_oszlop_tipust(oszlop: Option<&str>, talalt: u16) -> Result<(), PmpF
     };
     if elvart.is_some_and(|elvart| elvart != talalt) {
         return Err(PmpFormatError(format!(
-            "A(z) {} PMP oszlop típusa eltér a mérttől: elvárt {:#04x}, kapott {talalt:#04x}",
+            "A(z) {} PMP oszlop típusa eltér a mérttől: elvárt {:#04x}, kapott {talalt:#04x} ({})",
             oszlop.unwrap_or_default(),
-            elvart.unwrap_or_default()
+            elvart.unwrap_or_default(),
+            path.display()
         )));
     }
     Ok(())
@@ -112,7 +124,8 @@ fn read_records(
         0x05 => 2,
         _ => {
             return Err(PmpFormatError(format!(
-                "Ismeretlen PMP típuskód: {field_type:#x}"
+                "Ismeretlen PMP típuskód ({field_type:#x}): {}",
+                path.display()
             )))
         }
     };
@@ -139,7 +152,8 @@ fn read_records(
             0x05 => PmpValue::U16(u16::from_le_bytes(as_array(record)?)),
             _ => {
                 return Err(PmpFormatError(format!(
-                    "Ismeretlen PMP típuskód: {field_type:#x}"
+                    "Ismeretlen PMP típuskód ({field_type:#x}): {}",
+                    path.display()
                 )))
             }
         });

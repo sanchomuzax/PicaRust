@@ -235,11 +235,35 @@ mod tesztek {
         let utak = [gyorstar.join("mappa").to_string_lossy().into_owned()]
             .into_iter()
             .collect::<BTreeSet<_>>();
+        let cel = fajl(&gyorstar);
 
         assert!(ment(&gyorstar, &utak).map_err(|hiba| hiba.to_string())?);
+        let file = std::fs::File::options()
+            .write(true)
+            .open(&cel)
+            .map_err(|hiba| hiba.to_string())?;
+        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1))
+            .map_err(|hiba| hiba.to_string())?;
+        drop(file);
+        let adat_elotte = std::fs::read(&cel).map_err(|hiba| hiba.to_string())?;
+        let ido_elotte = std::fs::metadata(&cel)
+            .and_then(|meta| meta.modified())
+            .map_err(|hiba| hiba.to_string())?;
         assert!(!ment(&gyorstar, &utak).map_err(|hiba| hiba.to_string())?);
+        let adat_utana = std::fs::read(&cel).map_err(|hiba| hiba.to_string())?;
+        let ido_utana = std::fs::metadata(&cel)
+            .and_then(|meta| meta.modified())
+            .map_err(|hiba| hiba.to_string())?;
 
         let _ = std::fs::remove_dir_all(&gyorstar);
+        assert_eq!(
+            adat_utana, adat_elotte,
+            "azonos lista mellett a fájl tartalma változott"
+        );
+        assert_eq!(
+            ido_utana, ido_elotte,
+            "azonos lista mellett a fájl módosítási ideje változott"
+        );
         Ok(())
     }
 

@@ -507,21 +507,27 @@ pub fn indit_belyegkep_szalak_dekoderrel(
                 } else if gyorstar_ut(&foto, &gyorstar, &szerkesztes).exists() {
                     continue;
                 }
-                let kep = belyegkep_szerkesztve_dekoderrel(
+                let eredmeny = belyegkep_szerkesztve_dekoderrel(
                     &foto,
                     &gyorstar,
                     &szerkesztes,
                     dekoder.as_deref(),
                     naplo,
-                )
-                .map_err(|e| naplo(&format!("belyegkep-hiba: {e}")))
-                .ok();
+                );
+                // a videót a bélyegkép dekóder időtúllépése jelöli sérültnek, a PicasaPy szerint
+                let idotullepes = eredmeny
+                    .as_ref()
+                    .is_err_and(|e| pr_thumbs::belyegkep::video_idotullepes(e));
+                let kep = eredmeny
+                    .map_err(|e| naplo(&format!("belyegkep-hiba: {e}")))
+                    .ok();
                 if !mutat {
                     continue;
                 }
                 let ut = foto.ut.clone();
                 let szerkesztett = szerkesztes.van_szerkesztese();
-                let serult = kep.is_none() && crate::serult_kep::forras_serult(&ut);
+                let serult =
+                    kep.is_none() && (idotullepes || crate::serult_kep::forras_serult(&ut));
                 let elkuldve =
                     szerkesztesek.ha_ervenyes(&ut, szerkesztes.kulcs(), szerkesztett, || {
                         ki.send(Eredmeny::Belyegkep {

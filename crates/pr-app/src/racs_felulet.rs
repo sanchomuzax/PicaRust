@@ -28,7 +28,7 @@ mod kijeloles_parancs;
 #[path = "racs_lasszo.rs"]
 mod lasszo;
 #[path = "racs_nagyito_felulet.rs"]
-mod nagyito;
+pub(crate) mod nagyito;
 #[path = "racs_felulet_talca.rs"]
 mod talca;
 #[cfg(test)]
@@ -38,7 +38,7 @@ mod tulajdonsag_905;
 pub(super) mod vagolap;
 pub(super) use csoport::mappa_valasztasa;
 use csoport::{album_ugras, csoport_tartomany, mappa_a_kepnel};
-pub(crate) use esemeny::{konyvtar_szelere, FeluletiEsemeny, Ujraolvasas};
+pub(crate) use esemeny::{konyvtar_szelere, FelosztasTartomany, FeluletiEsemeny, Ujraolvasas};
 
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
@@ -345,6 +345,7 @@ impl Kezelo {
                     self.regi_kijeloles_elengedese(app, mappa);
                     self.valassz_mappat(app, mappa);
                 }
+                FeluletiEsemeny::MappaSzukites(ut) => self.mappara_szukit(app, &ut),
                 FeluletiEsemeny::MappaUtValasztva(ut) => {
                     self.kereses.borrow_mut().kilepes_gorgetes_nelkul(app);
                     {

@@ -27,6 +27,10 @@ export global KeptalcaAllapot {
     in property <bool> csillagos: false;
     in property <bool> forgatas-engedelyezett: false;
     in property <string> info;
+    // háttérmunka fut: az infósávon fény sáv halad végig (PicasaPy `busySweep`, #967)
+    in property <bool> hatter-munka: false;
+    // a fény sáv rögzített helyzete a képmérés számára (0..1); -1 esetén az időzítő viszi (#967)
+    in-out property <float> hatter-hullam: -1;
     in property <bool> van-sajat-album: false;
     in-out property <bool> urites-kerdes: false;
     // a tálca E-mail gombja (#983): rácsban kijelölés, nézőben látott kép kell hozzá
@@ -279,12 +283,17 @@ export component Keptalcadoboz inherits Rectangle {
                 property <bool> huzas;
                 pointer-event(esemeny) => {
                     if (esemeny.button == PointerEventButton.left
+                            && esemeny.kind == PointerEventKind.down) {
+                        AthelyezesAllapot.huzas-megszakitva = false;
+                    } else if (esemeny.button == PointerEventButton.left
                             && esemeny.kind == PointerEventKind.up) {
                         if (self.huzas) {
                             self.huzas = false;
-                            AthelyezesAllapot.huzas = false;
-                            KeptalcaAllapot.huzas-vege(self.absolute-position.x + self.mouse-x,
-                                self.absolute-position.y + self.mouse-y);
+                            if (AthelyezesAllapot.huzas) {
+                                AthelyezesAllapot.huzas = false;
+                                KeptalcaAllapot.huzas-vege(self.absolute-position.x + self.mouse-x,
+                                    self.absolute-position.y + self.mouse-y);
+                            }
                         } else if (self.mouse-x >= 0px && self.mouse-x < self.width
                                 && self.mouse-y >= 0px && self.mouse-y < self.height) {
                             // a képen kívüli felengedés nem kattintás (PicasaPy `ReleaseWithinBounds`)
@@ -297,12 +306,12 @@ export component Keptalcadoboz inherits Rectangle {
                             self.absolute-position.y + self.mouse-y);
                     } else if (esemeny.kind == PointerEventKind.cancel) {
                         self.huzas = false;
-                        AthelyezesAllapot.huzas = false;
+                        AthelyezesAllapot.huzas-megszakitasa();
                     }
                 }
                 moved => {
                     // csak a tálcán kijelölt kép húzható; a küszöb a rácsé (8 px)
-                    if (self.pressed && kep.kijelolt && (self.huzas
+                    if (self.pressed && kep.kijelolt && !AthelyezesAllapot.huzas-megszakitva && (self.huzas
                             || abs((self.mouse-x - self.pressed-x) / 1px)
                                 + abs((self.mouse-y - self.pressed-y) / 1px) > 8)) {
                         self.huzas = true;

@@ -21,8 +21,8 @@ A projekt még alakul, nincs kiadás. Hozzájárulás előtt nyiss hibajegyet
 ## Ellenőrzések
 
 A pull requesten kötelezően fut: `cargo fmt --check`, `cargo clippy -- -D warnings`,
-`cargo test`, `cargo deny check`, titokkereső (gitleaks), lefedettségmérés, valamint
-a Windowson épített csomag és a szerző-kapu.
+`cargo test`, `cargo deny check`, titokkereső (gitleaks), valamint
+a Windowson épített csomag és a szerző-kapu. A lefedettségmérés éjjel fut, külön.
 
 ## Változásnapló
 

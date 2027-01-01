@@ -460,6 +460,12 @@ fn eszkoz_csempe_kattint(pad: &mut FelsosavProba, eszkoz: &str) -> Result<(), St
 /// A háttér későn érkező bélyegképei és a félbehagyott áttűnések után nyugvó képet ad: egy
 /// másodpercig egyetlen képpont sem változhat.
 fn nyugvo_rajz(pad: &mut FelsosavProba) -> Result<image::RgbImage, String> {
+    // ebben a próbában nem fut bélyegképszál, ezért a háttérmunka fénycsíkja sosem állna meg: a
+    // rögzített 0 helyzetben a csík a sávon kívül van (#967)
+    pad.proba
+        .app
+        .global::<crate::felulet_generalt::KeptalcaAllapot>()
+        .set_hatter_hullam(0.0);
     let nyugalom = std::time::Duration::from_secs(1);
     let utolso = std::cell::RefCell::new((pad.proba.rajzol(), std::time::Instant::now()));
     pad.proba.varj("a kép megnyugszik", |proba| {

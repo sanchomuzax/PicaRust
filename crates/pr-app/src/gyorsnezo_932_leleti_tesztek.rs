@@ -342,3 +342,17 @@ fn a_gorgo_lapoz_ctrl_lenyomasaval_nagyit() -> Result<(), String> {
     assert_eq!(horgony(&proba), Some(2), "Ctrl lenyomásával nem lapoz");
     Ok(())
 }
+
+#[test]
+fn a_nagy_gorgomozdulat_a_picasapy_szerint_tobb_keppel_lapoz() -> Result<(), String> {
+    let (mut proba, _alap, _mappa) = gyorsnezo(800, 1)?;
+    gorget(&mut proba, -150.0);
+    assert_eq!(
+        proba.kezelo.allapot.borrow().nezo_horgony(),
+        Some(3),
+        "a 2,5 fogásnyi mozdulat két képet lép, a fél fogást megtartja"
+    );
+    gorget(&mut proba, -30.0);
+    assert_eq!(proba.kezelo.allapot.borrow().nezo_horgony(), Some(4));
+    Ok(())
+}

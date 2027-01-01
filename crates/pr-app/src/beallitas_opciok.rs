@@ -28,6 +28,8 @@ pub(crate) struct TaroltBeallitasOpciok {
     pub(crate) gyujtemenyek: gyujtemenyek::TaroltGyujtemenyek,
     pub(crate) ui_effektusok: Option<String>,
     pub(crate) segedjelolesek: Option<String>,
+    /// A Ctrl+Alt előnézet saját kapcsolója (#1015).
+    pub(crate) elonezet: Option<String>,
     pub(crate) masodpeldany_kizaras: Option<String>,
     pub(crate) gyorsitotar_torles: Option<String>,
     pub(crate) torles_megerosites_nelkul: Option<String>,
@@ -62,6 +64,7 @@ pub(super) fn ertelmez_kulcs(opciok: &mut TaroltBeallitasOpciok, kulcs: &str, er
     match kulcs {
         KULCS_EFFEKTEK => opciok.ui_effektusok = Some(ertek.to_owned()),
         KULCS_SEGEDJELOLESEK => opciok.segedjelolesek = Some(ertek.to_owned()),
+        crate::racs_elonezet_felulet::KULCS_ELONEZET => opciok.elonezet = Some(ertek.to_owned()),
         crate::importalas_felulet_beallitas::KULCS_AUTO_KIZARAS => {
             opciok.masodpeldany_kizaras = Some(ertek.to_owned());
         }

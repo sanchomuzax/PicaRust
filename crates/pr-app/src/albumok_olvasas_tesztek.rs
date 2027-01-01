@@ -163,7 +163,11 @@ fn csak_valtozasra_ad_uj_listat() -> Result<(), String> {
     let (_, lista, csillagos) = forras.olvas(&mappak);
     assert_eq!(tokenek(&lista), ["]star"]);
     assert!(csillagos.is_empty());
-    assert!(forras.frissites(&mappak, false).is_none());
+    for _ in 0..10 {
+        assert!(forras.frissites(&mappak, false).is_none());
+    }
+    // a változatlan ini nem olvasódik újra (#1116, PicasaPy 6695)
+    assert_eq!(forras.indexproba_db, 1);
 
     std::fs::write(
         mappak[0].ut.join(".picasa.ini"),
