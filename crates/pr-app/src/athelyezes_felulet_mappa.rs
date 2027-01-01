@@ -51,7 +51,7 @@ pub(super) enum Uzenet {
 }
 
 /// A sikeres áthelyezés a felület teendőivel.
-pub(super) struct Kesz {
+pub(crate) struct Kesz {
     regi: PathBuf,
     uj: PathBuf,
     /// Az új hely a képtáron kívül esik: a mappa eltűnik a listából.
@@ -148,7 +148,7 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
 }
 
 /// Az index átírására várakozó áthelyezés.
-pub(super) struct Atvetel {
+pub(crate) struct Atvetel {
     nyugta: mpsc::Receiver<()>,
     regi: PathBuf,
     uj: PathBuf,
@@ -158,7 +158,7 @@ pub(super) struct Atvetel {
 /// Az áthelyezett vagy átnevezett (#968) mappa kísérőadatai: szerkesztések, bélyegképek, a figyelt
 /// és kizárt mappák listái, és a mappafigyelő átírási sora. A `Kesz` a felületé, az `Atvetel`
 /// pedig az [`atvetelre_var`]-é.
-pub(super) fn kiserok_atirasa(
+pub(crate) fn kiserok_atirasa(
     gyorstar: Option<&Path>,
     gyoker: &Path,
     athelyezesek: &mut Vec<(PathBuf, PathBuf)>,
@@ -202,7 +202,7 @@ pub(super) fn kiserok_atirasa(
 /// Megvárja, hogy a felület átvegye az áthelyezést. A nyugta nélkül eldobott üzenet azt jelenti,
 /// hogy a program közben kilépett vagy nincs kereső: ilyenkor itt íródik át az index, különben a
 /// mappa a csak ott élő adatait elvesztené.
-pub(super) fn atvetelre_var(atvetel: Atvetel, elkuldve: bool, gyorstar: Option<&Path>) {
+pub(crate) fn atvetelre_var(atvetel: Atvetel, elkuldve: bool, gyorstar: Option<&Path>) {
     let atvette = elkuldve
         && !matches!(
             atvetel.nyugta.recv_timeout(NYUGTA_VARAKOZAS),
@@ -713,6 +713,7 @@ impl Kezelo {
         if horgony_marad {
             // a futó program sem vált (#937): a sorok, az index és a gyökér a régi úton marad, a
             // mentő szál a régi útra kért írást az új helyre viszi
+            self.mentes_kapu().regi_uton_marad();
             let _ = nyugta.send(());
             return self.maradek_hibaja(app, maradek);
         }

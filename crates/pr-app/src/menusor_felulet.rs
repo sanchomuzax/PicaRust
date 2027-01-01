@@ -2,7 +2,7 @@
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
 
-use crate::felulet::csoportos_szerkesztes_felulet::{self, jelek, CsoportosParancs};
+use crate::felulet::csoportos_szerkesztes_felulet::{self, jelek, sor_kapu, CsoportosParancs};
 use crate::felulet::importalas_felulet::kilepest_visszatart;
 use crate::felulet_generalt::{BeallitasokAllapot, DuplikatumAllapot, ImportalasAllapot};
 use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
@@ -13,7 +13,7 @@ use crate::menusor;
 use crate::szovegmenu_felulet::{self, SzovegParancs};
 use crate::{
     naplo, AppWindow, AthelyezesAllapot, DiavetitesAllapot, GyujtemenyAllapot, HelyiMenuAllapot,
-    IdorendAllapot, MentesAllapot, MenuAllapot, NezetMenuAllapot, TarsitasAllapot,
+    IdorendAllapot, MentesAllapot, MenuAllapot, TarsitasAllapot,
 };
 pub(crate) use panelek::menu_sugo;
 #[cfg(test)]
@@ -22,6 +22,7 @@ pub use panelek::mnemonik_nelkul;
 
 #[path = "menusor_ablak.rs"]
 mod ablak;
+pub(crate) use ablak::leptetes_leall;
 
 #[path = "menusor_panelek.rs"]
 mod panelek;
@@ -32,6 +33,7 @@ mod pipa;
 #[path = "menusor_allapot.rs"]
 mod allapot;
 use allapot::{billentyu_allapot, torles_engedelyezett, ProgramAllapot};
+use pipa::mappanezet_allapota;
 #[path = "menusor_felulet_album.rs"]
 mod album;
 #[path = "menusor_felulet_vegrehajtas.rs"]
@@ -67,6 +69,8 @@ pub enum Parancs {
     RejtettJelszoKezeles,
     /// A helyi menüben megjelölt kép megnyitása a nézőben (mint a dupla kattintás).
     MegjeloltKepMegnyitasa,
+    /// Kép ▸ Megjelenítés és szerkesztés (igaz), Nézet ▸ Szerkesztési nézet (#1000).
+    MegjelenitesEsSzerkesztes(bool),
     /// A diavetítés elindítása a kijelölt gyűjteményből vagy az aktuális nézetből (#403).
     Diavetites,
     /// Az Időrend nézet megnyitása.
@@ -150,6 +154,8 @@ pub enum Parancs {
     Ablak(ablak::AblakParancs),
     /// Az albumsor és a Legutóbb frissítve sor helyi menüje (#971).
     AlbumMenu(AlbumMuvelet),
+    WebExport(crate::webexport_felulet::WebExportCel),
+    KeresesMentese, // Eszközök (#1002)
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
@@ -211,7 +217,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileNewAlbum" => Some(Parancs::UjAlbum),
         // a kép menüjéből az album a kijelölt (nézőben a látott) képekkel jön létre (#990)
         "contextMenuNewAlbum" | "viewerMenuNewAlbum" => Some(Parancs::Talca(azonosito.to_owned())),
-        "menuFileSave" => Some(Parancs::Mentes),
+        "menuFileSave" | "contextMenuSave" | "viewerMenuSave" => Some(Parancs::Mentes),
         "menuFileRevert" | "contextMenuRevert" | "viewerMenuRevert" => Some(Parancs::Visszaallitas),
         "menuFileSaveAs" => Some(Parancs::MentesMasolat(true)),
         "menuFileSaveCopy" => Some(Parancs::MentesMasolat(false)),
@@ -242,6 +248,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuToolsSearchBlack" => Some(Parancs::SzinKereses("black")),
         "menuViewLibraryView" | "viewerMenuBackToLibrary" => Some(Parancs::VisszaAKonyvtarba),
         "contextMenuOpen" => Some(Parancs::MegjeloltKepMegnyitasa),
+        "menuPictureViewAndEdit" => Some(Parancs::MegjelenitesEsSzerkesztes(true)),
+        "menuViewEditView" => Some(Parancs::MegjelenitesEsSzerkesztes(false)),
         "menuViewSlideshow" | "menuFolderSlideshow" => Some(Parancs::Diavetites),
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         "menuFileImportFrom" => Some(Parancs::Importalas),
@@ -250,6 +258,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFolderEditDescription" => Some(Parancs::MappaTulajdonsag(false)),
         "folderMenuEditDescription" => Some(Parancs::MappaTulajdonsag(true)),
         "folderMenuMoveFolder" | "hierMenuMoveFolder" => Some(Parancs::MappaAthelyezes(true)),
+        "hierMenuExpandAll" => Some(Parancs::Mappanezet("hierMenuExpandAll")),
+        "hierMenuCollapseAll" => Some(Parancs::Mappanezet("hierMenuCollapseAll")),
         "menuToolsDedupManager" => Some(Parancs::DuplikatumKezeles),
         "menuToolsDedup" => Some(Parancs::MasodpeldanyKereses),
         "menuViewProperties"
@@ -257,6 +267,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         | "contextMenuProperties"
         | "viewerMenuProperties" => Some(Parancs::Tulajdonsagok(azonosito.starts_with("viewer"))),
         "menuToolsOptions" => Some(Parancs::Beallitasok),
+        "menuToolsSaveSearch" => Some(Parancs::KeresesMentese),
         "menuToolsCompactDatabase" => Some(Parancs::Tomorites),
         "menuCreateWallpaper" => Some(Parancs::Hatterkep),
         "menuCreatePoster" => Some(Parancs::Poszter),
@@ -269,7 +280,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         }
         _ => MappanezetTetel::from_menu_azonosito(azonosito)
             .and(menusor::keres(azonosito))
-            .map(|tetel| Parancs::Mappanezet(tetel.azonosito)),
+            .map(|tetel| Parancs::Mappanezet(tetel.azonosito))
+            .or_else(|| crate::webexport_felulet::menu_cel(azonosito).map(Parancs::WebExport)),
     }
 }
 
@@ -279,27 +291,6 @@ fn menusor_parancsa(azonosito: &str, album: bool) -> Option<Parancs> {
         return Some(Parancs::AlbumbolKivetel);
     }
     tetel_parancsa(azonosito)
-}
-
-/// A Nézet ▸ Mappanézet pipája és engedélye a bal oldalsáv nézetmenüjének állapotából.
-fn mappanezet_allapota(azonosito: &str, nezet: &NezetMenuAllapot) -> Option<(bool, bool)> {
-    Some(match azonosito {
-        "menuViewFlatFolderView" => (nezet.flat_pipa, true),
-        "menuViewTreeView" => (nezet.tree_pipa, true),
-        "menuViewSortByDate" => (nezet.sort_date_pipa, true),
-        "menuViewSortByRecent" => (nezet.sort_recent_pipa, true),
-        "menuViewSortBySize" => (nezet.sort_size_pipa, true),
-        "menuViewSortByName" => (nezet.sort_name_pipa, true),
-        "menuViewSortReverse" => (nezet.sort_reverse_pipa, true),
-        "menuFolderSortByChanged" => (nezet.legutobbi_pipa, true),
-        "menuViewShortcutDesktop" => (nezet.shortcut_desktop_pipa, nezet.shortcut_desktop_aktiv),
-        "menuViewShortcutMyDocuments" => (nezet.shortcut_mydocs_pipa, true),
-        "menuViewShortcutMyPictures" => (nezet.shortcut_mypics_pipa, nezet.shortcut_mypics_aktiv),
-        "menuViewShortcutMyComputer" => (nezet.shortcut_mycomputer_pipa, true),
-        "menuViewAlbumThumbnails" => (nezet.album_thumbs_pipa, nezet.album_thumbs_aktiv),
-        "menuViewSimplifiedTreeView" => (nezet.simplified_pipa, true),
-        _ => return None,
-    })
 }
 
 /// A gyorsbillentyű parancsa: amelyiket menüpont is kiírja, az a menüpontét hívja.
@@ -342,8 +333,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::Ablak(_)
         | Parancs::AlbumMenu(_)
         | Parancs::CsillagozottakKijelolese => true,
-        // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
-        // a PicasaPy-ban csak a tükrözés billentyűje él
+        // a helyi menü sosem szürke; vetítés alatt a PicasaPy-ban csak a tükrözés billentyűje él
         Parancs::KepJel(p) => !allapot.diavetites_fut || matches!(p, CsoportosParancs::Tukrozes(_)),
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért nem feltétel
         Parancs::AlbumHozzaadas(_) => !allapot.nezo_nyitva || allapot.nezo_van_celkep,
@@ -388,6 +378,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
                 )
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
+        Parancs::KeresesMentese => crate::felulet::eszkozok_felulet::kereses_talalat_db() > 0, // #1002
         Parancs::Tulajdonsagok(_)
         | Parancs::IdobelyegBeallitas(_)
         | Parancs::DuplikatumKezeles
@@ -405,6 +396,17 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::MappaTulajdonsag(false) => allapot.tulajdonsag_nyithato,
         Parancs::MappaTulajdonsag(true) => !allapot.nezo_nyitva,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
+        // Kép menü: nézőben a látott kép, paraméterpanelnél szürke; Nézet menü: csak
+        // könyvtárban, kijelöléssel (PicasaPy `pictureActionsEnabled`, #1000)
+        Parancs::MegjelenitesEsSzerkesztes(kep_menu) => {
+            if *kep_menu {
+                !allapot.param_panel_nyitva
+                    && (allapot.nezo_van_celkep && allapot.nezo_nyitva
+                        || allapot.van_kijeloles && !allapot.nezo_nyitva)
+            } else {
+                !allapot.nezo_nyitva && allapot.van_kijeloles
+            }
+        }
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
             !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep
         }
@@ -427,16 +429,19 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
             allapot.nezo_nyitva,
             allapot.van_kijeloles,
         ),
+        Parancs::WebExport(cel) => cel.elerheto(),
         // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
         Parancs::IndexkepMeret(_) | Parancs::SzinKereses(_) => true,
         // a visszavonás kijelöléstől független; a többi tétel nézőben a
-        // nézett képre, könyvtárban a kijelölésre hat, paraméterpanelnél
-        // és diavetítés alatt szürke
+        // nézett képre, könyvtárban a kijelölésre hat, paraméterpanelnél és diavetítés alatt szürke
         Parancs::Csoportos(CsoportosParancs::Visszavonas) => {
             csoportos_szerkesztes_felulet::van_visszavonas()
         }
-        Parancs::Csoportos(_) => {
-            !allapot.diavetites_fut
+        Parancs::Csoportos(parancs) => {
+            // az Összes visszavonása engedélyét háttérben futó próba méri (#1000)
+            (!matches!(parancs, CsoportosParancs::Effekt(e) if sor_kapu::osszes_e(e))
+                || sor_kapu::osszes_engedelyezett())
+                && !allapot.diavetites_fut
                 && !allapot.param_panel_nyitva
                 && if allapot.nezo_nyitva {
                     allapot.nezo_van_celkep
@@ -643,6 +648,9 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     menu.on_billentyu(move |szoveg, ctrl, shift, alt, meta| {
         let Some(app) = gyenge.upgrade() else { return };
         if meta {
+            return;
+        }
+        if ablak::gepeles_vagy_leptetes(&app, &szoveg, ctrl, shift, alt) {
             return;
         }
         if let Some(billentyu) = billentyu_neve(&szoveg, ctrl, shift, alt) {

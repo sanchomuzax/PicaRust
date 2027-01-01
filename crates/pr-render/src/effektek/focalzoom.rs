@@ -256,40 +256,41 @@ fn zoom_elmosas(
             let mut oszlop = 0;
             while oszlop < teljes_csoportok {
                 let cel_x = lepes.kezdo_x + oszlop;
-                let regi = [
-                    kimenet[cel_y * szelesseg as usize + cel_x],
-                    kimenet[cel_y * szelesseg as usize + cel_x + 1],
-                    kimenet[cel_y * szelesseg as usize + cel_x + 2],
-                    kimenet[cel_y * szelesseg as usize + cel_x + 3],
-                ];
-                for sav in 0..4 {
-                    let forras_x = lepes.x_indexek[oszlop + sav];
-                    let forras_pixel = forras[forras_y * szelesseg as usize + forras_x];
-                    let akk = regi[if sav == 2 { 0 } else if sav == 3 { 1 } else { sav }];
-                    let cel = &mut kimenet[cel_y * szelesseg as usize + cel_x + sav];
-                    for csatorna in 0..3 {
-                        cel[csatorna] = ((MINTA_SULY * u32::from(forras_pixel[csatorna])
-                            + AKKUMULATOR_SULY * u32::from(akk[csatorna]))
-                            >> 8) as u8;
-                    }
-                }
+                let sor_kezdet = cel_y * szelesseg as usize + cel_x;
+                let regi = std::array::from_fn(|sav| kimenet[sor_kezdet + sav]);
+                let minta = std::array::from_fn(|sav| {
+                    forras[forras_y * szelesseg as usize + lepes.x_indexek[oszlop + sav]]
+                });
+                kimenet[sor_kezdet..sor_kezdet + 4].copy_from_slice(&sav_keveres(regi, minta));
                 oszlop += 4;
             }
             while oszlop < szelesseg_lepes {
-                let cel_x = lepes.kezdo_x + oszlop;
-                let forras_x = lepes.x_indexek[oszlop];
-                let forras_pixel = forras[forras_y * szelesseg as usize + forras_x];
-                let cel = &mut kimenet[cel_y * szelesseg as usize + cel_x];
-                for csatorna in 0..3 {
-                    cel[csatorna] = ((MINTA_SULY * u32::from(forras_pixel[csatorna])
-                        + AKKUMULATOR_SULY * u32::from(cel[csatorna]))
-                        >> 8) as u8;
-                }
+                let cel = lepes.kezdo_x + oszlop;
+                let forras_pixel =
+                    forras[forras_y * szelesseg as usize + lepes.x_indexek[oszlop]];
+                let index = cel_y * szelesseg as usize + cel;
+                kimenet[index] = pixel_keveres(forras_pixel, kimenet[index]);
                 oszlop += 1;
             }
         }
     }
     Ok(kimenet)
+}
+
+// Négy képpontos csoport keverése: a harmadik képpont az első, a negyedik
+// a második régi képpontot használja alap értéknek, a PicasaPy sáv hibája szerint.
+fn sav_keveres(regi: [[u8; 3]; 4], minta: [[u8; 3]; 4]) -> [[u8; 3]; 4] {
+    std::array::from_fn(|sav| {
+        pixel_keveres(minta[sav], regi[match sav { 2 => 0, 3 => 1, _ => sav }])
+    })
+}
+
+fn pixel_keveres(minta: [u8; 3], akk: [u8; 3]) -> [u8; 3] {
+    std::array::from_fn(|csatorna| {
+        ((MINTA_SULY * u32::from(minta[csatorna])
+            + AKKUMULATOR_SULY * u32::from(akk[csatorna]))
+            >> 8) as u8
+    })
 }
 
 fn eltolasi_ertek(szelesseg: u32, impact: f64, k: usize, mintak: usize) -> f64 {
@@ -791,3 +792,6 @@ mod tesztek {
         }
     }
 }
+#[cfg(test)]
+#[path = "../effekt_proba_1114_tesztek.rs"]
+mod effekt_proba_1114_tesztek;

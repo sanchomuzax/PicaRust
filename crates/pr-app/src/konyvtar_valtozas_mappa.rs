@@ -1,5 +1,6 @@
-//! A mappa törlése, eltávolítása és bélyegképfrissítése utáni képtár, rács és oldalsáv (#942). A
-//! lemezműveletek háttérszálon futnak, a felület csak az eredményüket alkalmazza.
+//! A mappa törlése, eltávolítása, bélyegképfrissítése és névcímke-keresése utáni képtár, rács és
+//! oldalsáv (#942, #986). A lemezműveletek háttérszálon futnak, a felület csak az eredményüket
+//! alkalmazza.
 
 #[cfg(test)]
 use std::collections::HashMap;
@@ -60,21 +61,8 @@ impl Kezelo {
                 self.mappa_eltunt(app, &ut);
             }
             MappaEsemeny::BelyegFrissites(ut) => self.belyegeket_torol(&ut, false, false),
-            MappaEsemeny::TeljesFrissites => {
-                if self.gyorstar.is_none() {
-                    self.teljes_frissitest_indit(app);
-                } else if let Some(aktiv) = self
-                    .oldalsav_kezelo
-                    .borrow()
-                    .modell
-                    .aktiv_ut()
-                    .map(PathBuf::from)
-                {
-                    self.belyegeket_torol(&aktiv, false, true);
-                } else {
-                    self.teljes_frissitest_indit(app);
-                }
-            }
+            MappaEsemeny::Nevcimkek(ut) => self.mappa_nevcimke_keresese(&ut),
+            MappaEsemeny::TeljesFrissites => self.teljes_frissitest_indit(app),
             MappaEsemeny::TeljesBelyegekTorolve(ut) => {
                 self.mappa_ujraolvasas_indit_teljes(ut);
             }
@@ -101,6 +89,23 @@ impl Kezelo {
             }
             MappaEsemeny::ReszfaUjraolvasas(ut) => self.mappa_reszfa_ujraolvasas_indit(ut),
         }
+    }
+
+    /// Az adott mappa még nem vizsgált képei új kézi arckeresést kapnak. A további kihagyásokról
+    /// (videó, kizárt mappa, azonosított arc) az arckereső szál dönt, mert lemezt olvas hozzájuk.
+    /// A menükérés szándékosan megőrzi az induló háttérsort, míg a PicasaPy ezt a következő
+    /// szinkronig eldobja.
+    fn mappa_nevcimke_keresese(&self, ut: &Path) {
+        let fotok = self
+            .sorban_allokkal(self.teljes_konyvtar())
+            .into_iter()
+            .filter(|mappa| mappa.ut.as_path() == ut)
+            .flat_map(|mappa| mappa.fotok)
+            .filter(|foto| {
+                !crate::munkasok::arckeresesbol_kimarad(foto, &self.indulo.arc_kesz_kulcsok)
+            })
+            .collect();
+        self.arc_szamlalo.kezi_keres(fotok);
     }
 
     /// A mappa az almappáival együtt lekerül a képtárról, a rácsról és az oldalsávról.
@@ -203,8 +208,10 @@ impl Kezelo {
             .filter(|mappa| mappa.ut.starts_with(&ut))
             .collect();
         let ki = self.felulet_ki.clone();
+        let index_ut = self.gyorstar.as_ref();
         crate::munkasok::picasa::indit_kepernyofelvetel_mappa_ujraolvasasa(
             ut,
+            index_ut.map(|mappa| mappa.join(crate::munkasok::INDEX_FAJL)),
             elozo_resz,
             move |ut, valtozasok, friss, leirasok| {
                 drop(ki.send(FeluletiEsemeny::Mappa(

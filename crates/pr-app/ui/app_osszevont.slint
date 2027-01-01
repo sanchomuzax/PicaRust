@@ -1,8 +1,8 @@
 // Az app.slint innen adja tovább a közös elemeket, hogy a gyökérfájl rövid maradjon.
 import { Keptalcadoboz, Meretcsuszka, KeptalcaAllapot, TalcaKep } from "talca.slint";
 import { RejtettJelszoAllapot, RejtettJelszoReteg } from "rejtett_jelszo.slint";
-import { Racs, Cella, Sor } from "racs.slint";
-import { Keresosav, KeresesiOpciok, KeresoAllapot } from "keresosav.slint";
+import { Racs, Cella, Sor, RacsNagyitoAllapot } from "racs.slint";
+import { Keresosav, KeresesiOpciok, KeresoAllapot, ZoldSav } from "keresosav.slint";
 import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.slint";
 import { AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu, ProjektAllapot, ExportaltMappa } from "oldalsav.slint";
 import { Mappakezelo, MappakezeloSor, MappakezeloFigyelt } from "mappakezelo.slint";
@@ -29,23 +29,18 @@ import { CsoportosSzerkesztesAllapot, CsoportosSzerkesztesPanel } from "csoporto
 import { EffektusVagolapAllapot, EffektusVagolapInfo } from "effektus_vagolap.slint";
 import { HatterkepKerdes, HatterkepAllapot } from "hatterkep.slint";
 import { PoszterAllapot, PoszterParbeszed } from "poszter.slint";
-import { NyomtatasAllapot, NyomtatasParbeszed } from "nyomtatas.slint";
 import { FigyelmeztetoAllapot } from "figyelmezteto.slint";
 import { KetkepAllapot } from "ketkep.slint";
 import { HuzasAllapot, HuzasReteg } from "huzas_felvetel.slint";
 import { TeljesRajzAllapot, TeljesRajzReteg } from "teljes_rajz.slint";
 import { TomoritAllapot, TomoritParbeszed } from "tomorit.slint";
-import { AppAllapotSav } from "app_allapot_sav.slint";
-import { MentesKerdes, MentesAllapot } from "mentes_kerdes.slint";
-import { KulonTorlesKerdes, KulonTorlesAllapot } from "torles_kulon_kerdes.slint";
-import { MappaMuveletAllapot, MappaParbeszedFajta, MappaMuveletParbeszed } from "mappa_muveletek.slint";
-import { GyujtemenyParbeszed, GyujtemenyAllapot, GyujtemenyParbeszedFajta } from "gyujtemeny.slint";
-import { GyorsNezoAllapot } from "nezo_gyorsnezo.slint";
-import { NagyitasMuveletek, NezoNagyitasAllapot } from "nezo_nagyitas.slint";
+import { NyomtatasAllapot, NyomtatasParbeszed } from "nyomtatas.slint";
+import { WebExportAllapot, WebExportParbeszed } from "webexport.slint";
+import { WebExportFtpFiokElem, WebExportSablonElem } from "webexport_ftp.slint";
 
 export {
     Keptalcadoboz, Meretcsuszka, KeptalcaAllapot, TalcaKep, RejtettJelszoAllapot, RejtettJelszoReteg,
-    Racs, Cella, Sor, Keresosav, KeresesiOpciok, KeresoAllapot,
+    Racs, Cella, Sor, RacsNagyitoAllapot, Keresosav, KeresesiOpciok, KeresoAllapot, ZoldSav,
     MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim,
     AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu, ProjektAllapot, ExportaltMappa,
     Mappakezelo, MappakezeloSor, MappakezeloFigyelt, HelyiMenuAllapot, HelyiMenuReteg,
@@ -64,9 +59,6 @@ export {
     TulajdonsagAllapot, TulajdonsagPanel, TulajdonsagFiok, TulajdonsagSor,
     CsoportosSzerkesztesAllapot, CsoportosSzerkesztesPanel,
     EffektusVagolapAllapot, EffektusVagolapInfo,
-    HatterkepKerdes, HatterkepAllapot, HuzasAllapot, HuzasReteg, TeljesRajzAllapot, TeljesRajzReteg,
-    TomoritAllapot, TomoritParbeszed, AppAllapotSav, MentesKerdes, KulonTorlesKerdes,
-    MappaMuveletParbeszed, GyujtemenyParbeszed, KulonTorlesAllapot, MentesAllapot,
-    MappaMuveletAllapot, MappaParbeszedFajta, GyujtemenyAllapot, GyujtemenyParbeszedFajta,
-    GyorsNezoAllapot, NagyitasMuveletek, NezoNagyitasAllapot,
+    HatterkepKerdes, HatterkepAllapot, HuzasAllapot, HuzasReteg, TeljesRajzAllapot, TeljesRajzReteg, TomoritAllapot, TomoritParbeszed,
+    WebExportAllapot, WebExportParbeszed, WebExportFtpFiokElem, WebExportSablonElem,
 }

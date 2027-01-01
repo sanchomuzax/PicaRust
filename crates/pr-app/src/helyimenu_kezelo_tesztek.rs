@@ -62,6 +62,16 @@ impl Proba {
         mappak: Vec<Mappa>,
         figyelo: bool,
     ) -> Result<Self, String> {
+        Self::felallit_elokeszitve(gyorstar, mappak, figyelo, |_| {})
+    }
+
+    /// Mint a `felallit`; az `elokeszit` még a képtár betöltése előtt fut.
+    fn felallit_elokeszitve(
+        gyorstar: TesztGyorstar,
+        mappak: Vec<Mappa>,
+        figyelo: bool,
+        elokeszit: impl FnOnce(&mut Kezelo),
+    ) -> Result<Self, String> {
         let (ablak, app) = probaablak()?;
         let mut kezelo = Kezelo::teszt_uj(
             &app,
@@ -81,6 +91,7 @@ impl Proba {
             },
         );
         app.global::<MenuAllapot>().set_jelentsen(true);
+        elokeszit(&mut kezelo);
         if figyelo {
             kezelo.teszt_betolt(&app, mappak)?;
         } else {
@@ -510,6 +521,8 @@ fn albumsor_kozepe(proba: &Proba, token: &str) -> Result<(f32, f32), String> {
 mod album_971;
 #[path = "helyimenu_album_971_kep_tesztek.rs"]
 mod album_971_kep;
+#[path = "folder_nevcimke_986_tesztek.rs"]
+mod folder_nevcimke_986;
 
 #[test]
 fn az_albumsor_es_a_friss_sor_jobb_gombra_a_sajat_menujet_nyitja() -> Result<(), String> {
@@ -537,7 +550,7 @@ fn az_albumsor_es_a_friss_sor_jobb_gombra_a_sajat_menujet_nyitja() -> Result<(),
             .as_str(),
         "tok"
     );
-    // a parancs nélküli tétel szürke, és rákattintva sem zárja be a menüt (#971)
+    // az Exportálás HTML-oldalként él (#991), a parancs nélküli Feltöltés szürke és nem zár
     proba.sor("Exportálás HTML-oldalként...")?;
     let panelek = proba.app.global::<MenuAllapot>().get_panelek();
     let panel = usize::try_from(proba.app.global::<HelyiMenuAllapot>().get_panel())
@@ -547,9 +560,14 @@ fn az_albumsor_es_a_friss_sor_jobb_gombra_a_sajat_menujet_nyitja() -> Result<(),
         .filter_map(|i| tetelek.row_data(i))
         .find(|tetel| tetel.azonosito == "albumMenuExportAsHtml")
         .ok_or("hiányzó HTML-export tétel")?;
-    assert!(export.tiltott, "a parancs nélküli tétel nem szürke");
+    assert!(!export.tiltott, "az albumMenuExportAsHtml nem él");
+    let feltoltes = (0..tetelek.row_count())
+        .filter_map(|i| tetelek.row_data(i))
+        .find(|tetel| tetel.azonosito == "albumMenuUploadToGooglePhotos")
+        .ok_or("hiányzó Feltöltés tétel")?;
+    assert!(feltoltes.tiltott, "a parancs nélküli tétel nem szürke");
     proba.kattint(
-        proba.sor("Exportálás HTML-oldalként...")?,
+        proba.sor("Feltöltés a Google Fotókba...")?,
         PointerEventButton::Left,
     );
     assert!(proba.helyi_nyitva(), "a szürke tétel bezárta a menüt");

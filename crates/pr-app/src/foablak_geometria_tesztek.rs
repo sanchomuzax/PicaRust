@@ -12,14 +12,13 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 /// Az ablakfelület hamisított változata: megadott állapotot ad, a hívásokat feljegyzi.
-struct HamisAblak {
-    hely: Option<(i32, i32)>,
-    meret: (i32, i32),
-    asztal: Option<(i32, i32, i32, i32)>,
-    arany: f32,
-    nagyra_nyitott: bool,
-    minimalizalt: bool,
-    hivasok: RefCell<Vec<String>>,
+pub(super) struct HamisAblak {
+    pub(super) hely: Option<(i32, i32)>,
+    pub(super) meret: (i32, i32),
+    pub(super) kijelzok: Vec<Kijelzo>,
+    pub(super) nagyra_nyitott: bool,
+    pub(super) minimalizalt: bool,
+    pub(super) hivasok: RefCell<Vec<String>>,
 }
 
 impl Ablakfelulet for HamisAblak {
@@ -27,16 +26,12 @@ impl Ablakfelulet for HamisAblak {
         self.hely
     }
 
-    fn aranyszam(&self) -> f32 {
-        self.arany
-    }
-
     fn meret(&self) -> (i32, i32) {
         self.meret
     }
 
-    fn virtualis_asztal(&self) -> Option<(i32, i32, i32, i32)> {
-        self.asztal
+    fn kijelzok(&self) -> Vec<Kijelzo> {
+        self.kijelzok.clone()
     }
 
     fn nagyra_nyitott(&self) -> bool {
@@ -62,12 +57,11 @@ impl Ablakfelulet for HamisAblak {
     }
 }
 
-fn ablak() -> HamisAblak {
+pub(super) fn ablak() -> HamisAblak {
     HamisAblak {
         hely: Some((60, 40)),
         meret: (1100, 760),
-        asztal: None,
-        arany: 1.0,
+        kijelzok: Vec::new(),
         nagyra_nyitott: false,
         minimalizalt: false,
         hivasok: RefCell::default(),
@@ -84,13 +78,40 @@ fn alkalmazott(mentett: Mentett) -> Vec<String> {
     ablak.hivasok.into_inner()
 }
 
-fn alkalmazott_asztallal(mentett: Mentett, asztal: Option<(i32, i32, i32, i32)>) -> Vec<String> {
-    let ablak = HamisAblak { asztal, ..ablak() };
+pub(super) fn kijelzo(hely: (i32, i32), meret: (i32, i32), arany: f64) -> Kijelzo {
+    Kijelzo {
+        hely,
+        meret,
+        arany,
+        hasznalhato: None,
+    }
+}
+
+pub(super) fn alkalmazott_asztallal(
+    mentett: Mentett,
+    asztal: Option<(i32, i32, i32, i32)>,
+) -> Vec<String> {
+    let kijelzok = asztal
+        .map(|(x, y, szel, mag)| vec![kijelzo((x, y), (szel, mag), 1.0)])
+        .unwrap_or_default();
+    let ablak = HamisAblak {
+        kijelzok,
+        ..ablak()
+    };
     alkalmaz(&ablak, mentett);
     ablak.hivasok.into_inner()
 }
 
-fn mappa(nev: &str) -> Result<PathBuf, String> {
+pub(super) fn alkalmazott_kijelzokkel(mentett: Mentett, kijelzok: Vec<Kijelzo>) -> Vec<String> {
+    let ablak = HamisAblak {
+        kijelzok,
+        ..ablak()
+    };
+    alkalmaz(&ablak, mentett);
+    ablak.hivasok.into_inner()
+}
+
+pub(super) fn mappa(nev: &str) -> Result<PathBuf, String> {
     let ut = std::env::temp_dir().join(format!("picarust-1014-{nev}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ut);
     std::fs::create_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
@@ -120,6 +141,10 @@ fn asztal_nelkul_a_mentett_meret_es_a_nagyra_nyitott_allapot_all_vissza() {
         )),
         ["meretez 1200x800", "nagyra_nyit"]
     );
+    assert_eq!(
+        alkalmazott(ertelmez(None, None, None, None, None)),
+        Vec::<String>::new()
+    );
     // az első zárás nagyra nyitva történt, méret sosem íródott
     assert_eq!(
         alkalmazott(ertelmez(None, None, None, None, Some("true"))),
@@ -139,13 +164,13 @@ fn a_nagyra_nyitas_a_mentett_hely_beallitasa_utan_kovetkezik() {
         Some("true"),
     );
     let ablak = ablak();
-    let varo = elso_alkalmazas(&ablak, mentett, LEGKISEBB_ABLAK, None);
+    let (varo, _, _) = elso_alkalmazas(&ablak, mentett, LEGKISEBB_ABLAK, &[]);
     assert_eq!(*ablak.hivasok.borrow(), ["meretez 1200x800"]);
     assert_eq!(varo, Some(mentett), "a hely és a nagyra nyitás vár");
 
     ablak.hivasok.borrow_mut().clear();
-    let ket_kijelzo = Some((0, 0, 3840, 1080));
-    let varo = elso_alkalmazas(&ablak, mentett, LEGKISEBB_ABLAK, ket_kijelzo);
+    let ket_kijelzo = [kijelzo((0, 0), (3840, 1080), 1.0)];
+    let (varo, _, _) = elso_alkalmazas(&ablak, mentett, LEGKISEBB_ABLAK, &ket_kijelzo);
     assert_eq!(
         *ablak.hivasok.borrow(),
         ["meretez 1200x800", "helyez 2100,50", "nagyra_nyit"]
@@ -158,7 +183,7 @@ fn a_nagyra_nyitas_a_mentett_hely_beallitasa_utan_kovetkezik() {
         hely: None,
         ..mentett
     };
-    let varo = elso_alkalmazas(&ablak, hely_nelkul, LEGKISEBB_ABLAK, None);
+    let (varo, _, _) = elso_alkalmazas(&ablak, hely_nelkul, LEGKISEBB_ABLAK, &[]);
     assert_eq!(*ablak.hivasok.borrow(), ["meretez 1200x800", "nagyra_nyit"]);
     assert_eq!(varo, None);
 }
@@ -278,24 +303,115 @@ fn a_hely_es_a_meret_a_virtualis_asztalhoz_igazodik() {
 
 #[test]
 fn a_virtualis_asztal_monitorokbol_kezel_negativ_es_hidpi_kijelzot() {
-    assert_eq!(virtualis_asztal_monitorokbol([]), None);
-    // bal + felső + elsődleges kijelző 1.5-ös nagyítással
+    let kijelzok = vec![
+        kijelzo((0, 0), (1920, 1080), 1.0),
+        kijelzo((1920, 0), (3840, 2160), 2.0),
+    ];
     assert_eq!(
-        virtualis_asztal_monitorokbol([
-            (-2880, 0, 2880, 1620, 1.5),
-            (0, -1620, 2880, 1620, 1.5),
-            (0, 0, 2880, 1620, 1.5)
-        ]),
-        Some((-1920, -1080, 3840, 2160))
+        alkalmazott_kijelzokkel(
+            ertelmez(
+                Some("2100"),
+                Some("100"),
+                Some("1200"),
+                Some("800"),
+                Some("false")
+            ),
+            kijelzok.clone()
+        ),
+        ["meretez 1200x800", "helyez 2100,100"]
     );
-    // két eltérő nagyítású monitor: mindegyik a saját nagyításával számol
     assert_eq!(
-        virtualis_asztal_monitorokbol([(-3840, 0, 3840, 2160, 2.0), (0, 0, 1920, 1080, 1.0)]),
-        Some((-1920, 0, 3840, 1080))
+        alkalmazott_kijelzokkel(
+            ertelmez(
+                Some("6000"),
+                Some("100"),
+                Some("1200"),
+                Some("800"),
+                Some("false")
+            ),
+            kijelzok.clone()
+        ),
+        ["meretez 1200x800", "helyez 5664,100"]
     );
+    let bal = vec![
+        kijelzo((-3840, 0), (3840, 2160), 2.0),
+        kijelzo((0, 0), (1920, 1080), 1.0),
+    ];
     assert_eq!(
-        virtualis_asztal_monitorokbol([(0, -2160, 3840, 2160, 2.0), (0, 0, 2400, 1350, 1.25)]),
-        Some((0, -1080, 1920, 2160))
+        alkalmazott_kijelzokkel(
+            ertelmez(
+                Some("-3000"),
+                Some("100"),
+                Some("1200"),
+                Some("800"),
+                Some("false")
+            ),
+            bal
+        ),
+        ["meretez 1200x800", "helyez -3000,100"]
+    );
+    assert_eq!(cel_kijelzo((0, 0), &[]).map(|k| k.hely), None);
+}
+
+#[test]
+fn az_igazitas_a_hasznalhato_terulethez_mer_talca_nelkul() {
+    let mut egy_kijelzo = kijelzo((0, 0), (1920, 1080), 1.0);
+    egy_kijelzo.hasznalhato = Some((0, 0, 1920, 1040));
+    assert_eq!(
+        alkalmazott_kijelzokkel(
+            ertelmez(
+                Some("100"),
+                Some("1020"),
+                Some("1200"),
+                Some("1060"),
+                Some("false")
+            ),
+            vec![egy_kijelzo]
+        ),
+        ["meretez 1200x1040", "helyez 100,992"]
+    );
+    let teruletek = hasznalhato_teruletek_a_kimenetbol(
+        b"0,0,1920,1080,0,0,1920,1040\r\n1920,0,1920,1080,1920,0,1920,1080\nrossz sor\n",
+    );
+    assert_eq!(teruletek.len(), 2);
+    let illesztett = hasznalhato_hozzaad(
+        vec![
+            kijelzo((0, 0), (1920, 1080), 1.0),
+            kijelzo((0, 0), (800, 600), 1.0),
+        ],
+        &teruletek,
+    );
+    assert_eq!(illesztett[0].hasznalhato, Some((0, 0, 1920, 1040)));
+    assert_eq!(illesztett[1].hasznalhato, None);
+}
+
+#[test]
+fn ures_kijelzolistan_a_nagyra_nyitott_ablak_tovabb_var_a_normal_helyre() {
+    let maximalizalt = ertelmez(
+        Some("2100"),
+        Some("50"),
+        Some("1200"),
+        Some("800"),
+        Some("true"),
+    );
+    let ablak = ablak();
+    assert_eq!(
+        elso_alkalmazas(&ablak, maximalizalt, LEGKISEBB_ABLAK, &[]).0,
+        Some(maximalizalt)
+    );
+    assert!(
+        varasi_hatar(maximalizalt)
+            > varasi_hatar(Mentett {
+                maximalizalt: false,
+                ..maximalizalt
+            })
+    );
+    let kijelzok = [kijelzo((0, 0), (3840, 1080), 1.0)];
+    ablak.hivasok.borrow_mut().clear();
+    let _ = alkalmaz_kijelzokkel(&ablak, maximalizalt, LEGKISEBB_ABLAK, &kijelzok);
+    assert_eq!(
+        *ablak.hivasok.borrow(),
+        ["meretez 1200x800", "helyez 2100,50", "nagyra_nyit"]
     );
 }
 
@@ -359,7 +475,6 @@ fn a_minimumnal_keskenyebb_mentett_meret_a_minimumra_emelkedik() {
 fn bal_oldali_monitorra_mentett_negativ_hely_a_mentesben_marad() {
     let valtozasok = mentendo(&HamisAblak {
         hely: Some((-1500, -300)),
-        arany: 1.5,
         ..ablak()
     });
     assert_eq!(
@@ -368,8 +483,8 @@ fn bal_oldali_monitorra_mentett_negativ_hely_a_mentesben_marad() {
             (KULCS_MAXIMALIZALT, TaroltErtek::Logikai(false)),
             (KULCS_SZELESSEG, szoveg(1100)),
             (KULCS_MAGASSAG, szoveg(760)),
-            (KULCS_X, szoveg(-1000)),
-            (KULCS_Y, szoveg(-200)),
+            (KULCS_X, szoveg(-1500)),
+            (KULCS_Y, szoveg(-300)),
         ]
     );
 }
@@ -426,7 +541,6 @@ fn a_kis_meretre_tett_ablak_windowsos_helye_nem_mentodik() {
     for hamis in [
         HamisAblak {
             hely: Some((-32000, -32000)),
-            arany: 1.5,
             ..ablak()
         },
         HamisAblak {
@@ -476,7 +590,7 @@ fn a_lemezrol_olvasott_hely_es_meret_visszaall() -> Result<(), String> {
     let gyorstar = mappa("olvas")?;
     std::fs::write(
         gyorstar.join(BEALLITAS_FAJL),
-        "window/x=-120\nwindow/y=45\nwindow/width=1280\nwindow/height=720\nwindow/maximized=false\n",
+        "window/x=9999\nwindow/y=9999\nwindow/physical-x=-120\nwindow/physical-y=45\nwindow/width=1280\nwindow/height=720\nwindow/maximized=false\n",
     )
     .map_err(|hiba| hiba.to_string())?;
     let mentett = olvas(&gyorstar);
@@ -501,10 +615,15 @@ fn lemezre_iras_es_ujraolvasas_ugyanoda_es_ugyanakkorara_all() -> Result<(), Str
         Some(&iro),
     );
     let fajl = std::fs::read_to_string(gyorstar.join(BEALLITAS_FAJL)).map_err(|h| h.to_string())?;
-    assert!(fajl.contains("window/x=0"), "{fajl}");
-    assert!(fajl.contains("window/y=0"), "{fajl}");
-    let ujra = olvasas_indit(&gyorstar)
+    assert!(fajl.contains("window/physical-x=0"), "{fajl}");
+    assert!(fajl.contains("window/physical-y=0"), "{fajl}");
+    let olvasas = olvasas_indit(&gyorstar);
+    let ujra = olvasas
         .0
+        .recv_timeout(HATTERVARAS_FELSO_KORLAT)
+        .map_err(|h| h.to_string())?;
+    let _teruletek = olvasas
+        .1
         .recv_timeout(HATTERVARAS_FELSO_KORLAT)
         .map_err(|h| h.to_string())?;
     let _ = std::fs::remove_dir_all(&gyorstar);
@@ -519,9 +638,13 @@ fn lemezre_iras_es_ujraolvasas_ugyanoda_es_ugyanakkorara_all() -> Result<(), Str
 fn a_keson_erkezo_olvasas_idozitobol_all_be() -> Result<(), String> {
     let (_ablak, app) = probaablak()?;
     let (ki, be) = mpsc::channel();
-    let idozito = visszaallit(&app, Olvasas(be));
+    let (terulet_ki, terulet_be) = mpsc::channel();
+    let idozito = visszaallit(&app, Olvasas(be, terulet_be));
     assert!(idozito.is_some(), "a késő olvasásra időzítő vár");
     ki.send(ertelmez(None, None, Some("1100"), Some("760"), None))
+        .map_err(|hiba| hiba.to_string())?;
+    terulet_ki
+        .send(Vec::new())
         .map_err(|hiba| hiba.to_string())?;
     let hatarido = Instant::now() + HATTERVARAS_FELSO_KORLAT;
     while app.window().size() != PhysicalSize::new(1100, 760) && Instant::now() < hatarido {
@@ -611,5 +734,49 @@ fn a_legkisebb_ablakmagassag_nyitott_importpanelnel_a_picasapye() -> Result<(), 
     assert_eq!(min_mag(&app), 537);
     import.set_nyitva(false);
     assert_eq!(min_mag(&app), 429);
+    Ok(())
+}
+
+#[test]
+fn menubol_kilepve_a_nulla_nulla_hely_is_mentodik() -> Result<(), String> {
+    let gyorstar = mappa("menukilepes")?;
+    let iro = BeallitasIro::indit(gyorstar.clone());
+    let mentve = std::cell::Cell::new(false);
+    ment_kilepes_elott(
+        &HamisAblak {
+            hely: Some((0, 0)),
+            ..ablak()
+        },
+        &iro,
+        &mentve,
+    );
+    assert!(mentve.get());
+    iro.kivar();
+    let fajl = std::fs::read_to_string(gyorstar.join(BEALLITAS_FAJL)).map_err(|h| h.to_string())?;
+    let _ = std::fs::remove_dir_all(&gyorstar);
+    assert!(fajl.contains("window/physical-x=0"), "{fajl}");
+    assert!(fajl.contains("window/physical-y=0"), "{fajl}");
+    Ok(())
+}
+
+#[test]
+fn az_ablak_a_legkisebb_meret_ala_nem_allithato() -> Result<(), String> {
+    let (_ablak, app) = probaablak()?;
+    slint::platform::update_timers_and_animations();
+    assert_eq!(app.get_ablak_min_szelesseg() as i32, LEGKISEBB_ABLAK.0);
+    assert!(app.get_ablak_min_magassag() as i32 >= LEGKISEBB_ABLAK.1);
+    for asztal in [None, Some((0, 0, 800, 600)), Some((0, 0, 1920, 1080))] {
+        let hivasok = alkalmazott_asztallal(
+            ertelmez(
+                Some("0"),
+                Some("0"),
+                Some("300"),
+                Some("250"),
+                Some("false"),
+            ),
+            asztal,
+        );
+        assert_eq!(hivasok[0], "meretez 1013x250", "{asztal:?}");
+    }
     Ok(())
 }

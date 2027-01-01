@@ -40,6 +40,10 @@ mod picasa;
 #[path = "kereses_opciok_tesztek.rs"]
 mod opciok;
 
+#[path = "eszkozok_1002_tesztek.rs"]
+mod eszkozok_1002;
+#[path = "eszkozok_1002_kep_tesztek.rs"]
+mod eszkozok_1002_kep;
 #[path = "kereses_masodpeldany_menu_tesztek.rs"]
 mod masodpeldany_menu;
 

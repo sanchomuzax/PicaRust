@@ -4,11 +4,10 @@ use super::*;
 
 pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     let allapot = ProgramAllapot::olvas(app);
-    // a Ctrl+V a szürke menüpontnál is üzen: üres vágólapnál ez mondja meg, miért nincs mit
     let athelyezes = app.global::<AthelyezesAllapot>();
     let menu = app.global::<MenuAllapot>();
     if !engedelyezett(&parancs, &allapot) && !fajl_vagolap::uzen_a_billentyu(&parancs, &allapot) {
-        return;
+        return; // a Ctrl+V a szürke pontnál is üzen, miért nincs mit beilleszteni
     }
     match parancs {
         Parancs::Kilepes => kilep(),
@@ -36,20 +35,15 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::OsszesKijelolese => app.invoke_minden_kijeloles(),
         Parancs::KijelolesTorlese => app.invoke_kijeloles_torles(),
         Parancs::KijelolesMegforditasa => app.invoke_kijeloles_megfordit(),
-        // a rács görög; az oldalsáv sorszámos kattintása a fa gyökerét becsukná
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
         Parancs::Tulajdonsagok(kapcsol) => crate::tulajdonsag_felulet::parancs(app, kapcsol),
-        Parancs::IdobelyegBeallitas(panel_kepe) => {
-            app.global::<crate::IdobelyegAllapot>()
-                .invoke_nyitas_kerve(panel_kepe);
-        }
-        Parancs::DuplikatumKezeles => {
-            app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
-        }
-        // a PicasaPy-ban a menütétel és a Ctrl+F6 csak belép a másodpéldány-módba (1),
-        // ismételve sem lép ki belőle: a kilépés a keresősáv dolga
+        Parancs::IdobelyegBeallitas(panel_kepe) => app
+            .global::<crate::IdobelyegAllapot>()
+            .invoke_nyitas_kerve(panel_kepe),
+        Parancs::DuplikatumKezeles => app.global::<DuplikatumAllapot>().invoke_nyitas_kerve(),
+        // a PicasaPy-ban a menütétel és a Ctrl+F6 csak belép a módba: a kilépés a keresősáv dolga
         Parancs::MasodpeldanyKereses => {
             let kereso = app.global::<KeresoAllapot>();
             if !kereso.get_dupe_aktiv() {
@@ -66,6 +60,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Nyomtatas => app
             .global::<crate::NyomtatasAllapot>()
             .invoke_nyitas_kerve(),
+        Parancs::WebExport(cel) => crate::webexport_felulet::menubol(app, cel),
         Parancs::Tomorites => app.global::<crate::TomoritAllapot>().invoke_nyitas_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::LegutobbiValtoztatasok => {
@@ -78,6 +73,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         }
         Parancs::MegjeloltKepMegnyitasa => {
             app.invoke_kep_megnyitva(app.global::<HelyiMenuAllapot>().get_kep());
+        }
+        Parancs::MegjelenitesEsSzerkesztes(_) => {
+            crate::keptalca::felulet::menu_parancs(app, "trayMenuViewAndEdit");
         }
         Parancs::Diavetites => app.global::<DiavetitesAllapot>().invoke_indits(),
         Parancs::Idorend => app.global::<IdorendAllapot>().invoke_kapcsol(),
@@ -129,12 +127,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::AlbumbolKivetel => crate::felulet::albumtagsag_felulet::kivesz(app),
         Parancs::Ablak(parancs) => ablak::vegrehajt(app, parancs),
         Parancs::AlbumMenu(muvelet) => albummenu::vegrehajt(app, muvelet),
+        Parancs::KeresesMentese => crate::felulet::eszkozok_felulet::kereses_mentese(app),
         Parancs::SzinKereses(szin) => {
-            let keresosav = app.global::<KeresoAllapot>();
-            let kereses = format!("color:{szin}");
-            keresosav.set_szoveg(kereses.clone().into());
-            keresosav.invoke_szoveg_valtozott(kereses.into());
+            ablak::keresobe_ir(app, &format!("color:{szin}"));
         }
     }
 }
-

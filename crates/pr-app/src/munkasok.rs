@@ -10,16 +10,22 @@ use crate::{naplo, prioritas};
 use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+#[path = "munkasok_arc.rs"]
+mod arc_kereso;
+#[path = "munkasok_egyesites.rs"]
+mod egyesites;
+use egyesites::{hibas_kepek_megtartasaval, mappak_egyesitese};
 #[path = "munkasok_dia.rs"]
 mod dia;
 #[path = "munkasok_egyszeri.rs"]
 pub(crate) mod egyszeri;
 #[path = "munkasok_figyelt_gyokerek.rs"]
 pub(crate) mod figyelt_gyokerek;
+#[path = "munkasok_gyoker_kovetes.rs"]
+pub(crate) mod gyoker_kovetes;
 #[path = "kepterulet.rs"]
 pub(crate) mod kepterulet;
 #[path = "kereso_szal.rs"]
@@ -33,6 +39,10 @@ pub mod picasa;
 #[path = "munkasok_szinindex.rs"]
 pub(crate) mod szinindex;
 pub use crate::tipusok::{Foto, Mappa};
+pub(crate) use arc_kereso::ARCKIZARAS_FAJL;
+pub use arc_kereso::{indit_arckereso, ArcSzamlalo};
+#[cfg(test)]
+pub(crate) use arc_kereso::{indit_vizsgaloval, Vizsgalo};
 pub use dia::diavetites_kep;
 pub(crate) use dia::{teljes_forras, teljes_kep_tartalommal, teljes_mentett_kep};
 pub(crate) use kereso_szal::picasa_gyorskulcs;
@@ -48,7 +58,8 @@ use allapot::{allapot_adatok, allapot_adatok_indexbol};
 pub(crate) mod leiras;
 pub(crate) use leiras::LeirasIro;
 use leiras::{albumfrissites_kuldese, mappa_leirasok_olvas};
-use pr_faces::{arc::Detektor, arcnaplo};
+pub(crate) use leiras::{elerhetetlen_mappak, ElerhetetlenFigyelo};
+use pr_faces::arcnaplo;
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_scan::{Bejaras, Valtozasok};
 use pr_thumbs::belyegkep::{self, Pixelek};
@@ -233,6 +244,10 @@ pub enum Eredmeny {
     OlvasottraAllitva(Result<bool, String>),
     /// A sikeres indexfrissítés után olvasatlan mappák listája.
     OlvasatlanMappak(HashSet<PathBuf>),
+    /// A most nem elérhető mappák (#1021).
+    ElerhetetlenMappak(HashSet<PathBuf>),
+    /// Az átnevezett figyelt mappa rendezése (#1021).
+    FigyeltRendezes(gyoker_kovetes::FigyeltRendezes),
     /// A keresés válasza: a rácsban látszó képek útvonalai, `None` a teljes képtár.
     Kereses {
         sorszam: u64,
@@ -284,12 +299,6 @@ pub(crate) fn indit_rejtett_mappak_ujraolvasast_mappakkal(
     });
 }
 
-#[derive(Default)]
-pub struct ArcSzamlalo {
-    pub kesz: AtomicUsize,
-    pub osszes: AtomicUsize,
-}
-
 /// A mappafa és az arcnapló lemezolvasását háttérszálon végzi.
 #[cfg(test)]
 pub fn indit_indulo_beolvasas(gyoker: PathBuf, arcnaplo_ut: PathBuf, ki: Sender<Eredmeny>) {
@@ -329,6 +338,7 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
 ) {
     let beallitas_ki = ki.clone();
     indit_indulo_beolvasassal(ki, move || {
+        let gyoker = gyoker_kovetes::indulo_gyoker(&gyorstar, gyoker, csak_gyoker, &beallitas_ki);
         let beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
         let beallitas = if csak_gyoker {
             figyelt_gyokerek::csak_a_gyokerre(beallitas, &gyoker)
@@ -344,6 +354,7 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
 
         let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(&kizart, &gyorstar);
         let mappak = figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(&gyoker, &jeloltek, &kizart);
+        let mappak = leiras::indexbol_kiegeszitve(mappak, &gyorstar, &jeloltek, &kizart);
         naplo(&format!(
             "beolvasas: {} mappa, {} kep",
             mappak.len(),
@@ -359,9 +370,13 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
         let _ = beallitas_ki.send(Eredmeny::Csillagok {
             kepek: csillagos_kepek,
         });
-        let _ = beallitas_ki.send(mappa_leirasok_olvas(&mappak));
+        let _ = beallitas_ki.send(mappa_leirasok_olvas(
+            &mappak,
+            Some(&gyorstar.join(INDEX_FAJL)),
+        ));
         let _ = beallitas_ki.send(Eredmeny::AlbumAdat(albumlista, Some(albumok)));
         let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
+        let _ = beallitas_ki.send(Eredmeny::ElerhetetlenMappak(elerhetetlen_mappak(&mappak)));
 
         let arc_kesz_kulcsok = arcnaplo_beolvas(&arcnaplo_ut);
         Ok(InduloAdat {
@@ -402,124 +417,7 @@ where
 
 pub use crate::belyeg_szerkesztes::indit_belyegkep_szalak;
 
-fn betolt_naplozva(modell: &std::path::Path) -> Result<Detektor, String> {
-    match Detektor::betolt(modell) {
-        Ok(detektor) => {
-            naplo("arckereses: YuNet (ONNX Runtime, 1 szal)");
-            Ok(detektor)
-        }
-        Err(hiba) => {
-            naplo(&format!("arckereses kikapcsolva: {hiba}"));
-            Err(hiba)
-        }
-    }
-}
-
-/// Egy szál a legalacsonyabb prioritással; a modellt az első képnél tölti be.
-pub fn indit_arckereso(
-    modell: PathBuf,
-    naploja: PathBuf,
-    szamlalo: Arc<ArcSzamlalo>,
-) -> Sender<Foto> {
-    let (ki, be) = mpsc::channel::<Foto>();
-    std::thread::spawn(move || {
-        prioritas::sajat_szal(prioritas::LEGALACSONYABB);
-        let mut detektor: Option<Result<Detektor, String>> = None;
-        let mut arcok = 0;
-        let mut kezdet = Instant::now();
-        for foto in be {
-            let d = detektor.get_or_insert_with(|| {
-                kezdet = Instant::now();
-                betolt_naplozva(&modell)
-            });
-            if let Ok(d) = d {
-                match d.arcok_szama(&foto.ut) {
-                    Ok(n) => {
-                        arcok += n;
-                        if let Err(e) =
-                            arcnaplo::hozzafuz(&naploja, &foto.ut, foto.meret, foto.mtime_ns, n)
-                        {
-                            naplo(&format!("arcnaplo-hiba: {e}"));
-                        }
-                    }
-                    Err(e) => naplo(&format!("arckeresesi hiba: {e}")),
-                }
-            }
-            let kesz = szamlalo.kesz.fetch_add(1, Ordering::SeqCst) + 1;
-            if kesz == szamlalo.osszes.load(Ordering::SeqCst) {
-                naplo(&format!(
-                    "arckereses utolerte: {kesz} kep, {arcok} arc, {:.1} s ota",
-                    kezdet.elapsed().as_secs_f64()
-                ));
-            }
-        }
-    });
-    ki
-}
-
 const MAPPAFIGYELO_UTEM: Duration = Duration::from_secs(1);
-
-/// A megtalált mappákat kiegészíti az olvashatatlan adatú képeik előző rekordjával, mint a
-/// PicasaPy fotótakarítása; az előzőleg nem látott hibás kép nem jelenik meg (#316).
-fn hibas_kepek_megtartasaval(
-    mappak: Vec<Mappa>,
-    elozo: &[Mappa],
-    hibas_kepek: &[PathBuf],
-) -> Vec<Mappa> {
-    if hibas_kepek.is_empty() {
-        return mappak;
-    }
-    let hibas: HashSet<&Path> = hibas_kepek.iter().map(PathBuf::as_path).collect();
-    let mut potlando: HashMap<&Path, Vec<Foto>> = HashMap::new();
-    for foto in elozo.iter().flat_map(|mappa| &mappa.fotok) {
-        if let Some(szulo) = foto
-            .ut
-            .parent()
-            .filter(|_| hibas.contains(foto.ut.as_path()))
-        {
-            potlando.entry(szulo).or_default().push(foto.clone());
-        }
-    }
-    mappak
-        .into_iter()
-        .map(|mappa| {
-            let Some(regiek) = potlando.remove(mappa.ut.as_path()) else {
-                return mappa;
-            };
-            let mut fotok = mappa.fotok;
-            fotok.extend(regiek);
-            fotok.sort_by(|a, b| a.ut.cmp(&b.ut));
-            // a pótlás után is a tárolt kézi sorrend áll (#935)
-            pr_scan::kezi_sorrend(&mappa.ut, &mut fotok);
-            Mappa { fotok, ..mappa }
-        })
-        .collect()
-}
-
-/// A bejárásból kimaradt korábbi mappák közül az előző képtár-részlettel egészíti ki azokat,
-/// amelyek nem olvasható részfában vannak, vagy most leválasztottnak látszanak, mint a PicasaPy
-/// takarítása; a megtalált mappák hibás képeit a [`hibas_kepek_megtartasaval`] pótolja (#316).
-pub(super) fn mappak_egyesitese(elozo: &[Mappa], bejaras: Bejaras) -> Vec<Mappa> {
-    let mut mappak = hibas_kepek_megtartasaval(bejaras.mappak, elozo, &bejaras.olvashatatlan_kepek);
-    let megtartott = {
-        let talalt: HashSet<&Path> = mappak.iter().map(|mappa| mappa.ut.as_path()).collect();
-        elozo
-            .iter()
-            .filter(|regi| !talalt.contains(regi.ut.as_path()))
-            .filter(|regi| {
-                let ismeretlen_reszfa = bejaras
-                    .olvashatatlan_mappak
-                    .iter()
-                    .any(|ismeretlen| regi.ut.starts_with(ismeretlen));
-                ismeretlen_reszfa || pr_scan::levalasztottnak_latszik(&regi.ut)
-            })
-            .cloned()
-            .collect::<Vec<_>>()
-    };
-    mappak.extend(megtartott);
-    mappak.sort_by(|a, b| a.ut.cmp(&b.ut));
-    mappak
-}
 
 /// Egy watcher-pollt futtat; üres változásnál nem küld eredményt.
 fn mappafigyelo_lepes(
@@ -682,6 +580,7 @@ fn indit_mappafigyelot(
     mut albumok: Option<AlbumForras>,
 ) -> Arc<OlvasasJelzo> {
     let mut emlek = egyszeri::FigyeloEmlek::uj(ismert);
+    let mut elerhetetlen = ElerhetetlenFigyelo::uj();
     indit_figyeloszalat_jelzovel(move |jelzo| {
         // a zár a lépés végéig él: mappaáthelyezés közben a figyelő nem lép (#937)
         let mut athelyezesek = jelzo.athelyezes_zar();
@@ -703,7 +602,7 @@ fn indit_mappafigyelot(
             None => mappafigyelo_lepes(&gyoker, &mut elozo, &mut emlek.ismert, &ki)?,
         };
         picasa::ures_aktiv_ellenorzese(jelzo, volt_aktiv, &elozo, &ki)?;
-        albumfrissites_kuldese(albumok.as_mut(), &elozo, valtozott, &ki)?;
+        albumfrissites_kuldese(albumok.as_mut(), &mut elerhetetlen, &elozo, valtozott, &ki)?;
         Some(valtozott)
     })
 }

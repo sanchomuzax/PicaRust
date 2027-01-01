@@ -14,8 +14,7 @@ use crate::ures_allapot::tesztek::probaablak;
 
 #[path = "picasa_atvetel_felulet_1206_tesztek.rs"]
 mod javitas_1206;
-#[path = "picasa_atvetel_felulet_minta_tesztek.rs"]
-mod minta_tesztek;
+use super::minta_tesztek;
 #[path = "picasa_atvetel_felulet_motor_tesztek.rs"]
 mod motor_tesztek;
 
