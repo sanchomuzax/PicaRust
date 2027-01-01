@@ -9,8 +9,8 @@ use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
 use crate::gyorsbill::{self, Hatokor, Kotes, ParancsAzonosito};
 use crate::lemezen_megkeres_felulet::{megnyitott_mappa, Cel};
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
-use crate::menusor;
 use crate::szovegmenu_felulet::{self, SzovegParancs};
+use crate::{menusor, FigyelmeztetoAllapot};
 use crate::{
     naplo, AppWindow, AthelyezesAllapot, DiavetitesAllapot, GyujtemenyAllapot, HelyiMenuAllapot,
     IdorendAllapot, MentesAllapot, MenuAllapot, TarsitasAllapot,
@@ -24,14 +24,12 @@ pub use panelek::mnemonik_nelkul;
 mod ablak;
 pub(crate) use ablak::leptetes_leall;
 
-#[path = "menusor_panelek.rs"]
-mod panelek;
-
-#[path = "menusor_felulet_pipa.rs"]
-mod pipa;
-
 #[path = "menusor_allapot.rs"]
 mod allapot;
+#[path = "menusor_panelek.rs"]
+mod panelek;
+#[path = "menusor_felulet_pipa.rs"]
+mod pipa;
 use allapot::{billentyu_allapot, torles_engedelyezett, ProgramAllapot};
 use pipa::mappanezet_allapota;
 #[path = "menusor_felulet_album.rs"]
@@ -43,7 +41,6 @@ mod lemezen;
 use crate::felulet::albumtagsag_felulet::menu::{self as albummenu, AlbumMuvelet};
 pub(crate) use album::frissits;
 use album::{lenyitas_elott, menuk_frissen};
-
 /// A menüpontok és gyorsbillentyűk mögött ma végrehajtható műveletek.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Parancs {
@@ -114,6 +111,7 @@ pub enum Parancs {
     Gyujtemeny(String),
     /// A mappa törlése, eltávolítása, elrejtése és bélyegképfrissítése (#942), az azonosítóval.
     Mappa(String),
+    GeocimkeTorles, // Eszközök > Geocímke > Geocímkék törlése (#992)
     /// Eszközök > Dátum és idő beállítása… (#912). Igaz értékkel csak a Tulajdonságok panel képe (#1019).
     IdobelyegBeallitas(bool),
     /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
@@ -153,7 +151,6 @@ pub enum Parancs {
     WebExport(crate::webexport_felulet::WebExportCel),
     KeresesMentese, // Eszközök (#1002)
 }
-
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
 pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     if let Some(parancs) = csoportos_szerkesztes_felulet::parancs(azonosito) {
@@ -224,6 +221,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileExport" => Some(Parancs::Exportalas),
         "menuFileEmail" => Some(Parancs::Email),
         "menuToolsAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas(false)),
+        "menuToolsClearGeotag" => Some(Parancs::GeocimkeTorles),
         "propertiesMenuAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas(true)),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "contextMenuSplitFolder" => Some(Parancs::MappaFelosztas),
@@ -345,8 +343,8 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
                 || (*helyi || allapot.van_kijeloles) && !allapot.nezo_nyitva
         }
         Parancs::MappaFelosztas => !allapot.nezo_nyitva && !allapot.album_nezet,
-        // A PicasaPy mappa nélkül is megnyitja a párbeszédet, majd mentéskor jelez hibát.
-        Parancs::UjAlbum => true,
+        // A PicasaPy mappa nélkül is megnyitja a párbeszédet, a geocímkék törlése sem szürke.
+        Parancs::UjAlbum | Parancs::GeocimkeTorles => true,
         // a PicasaPy `hasPhotoSelection` szabálya; videót a kezelő is szűr
         Parancs::MentesMasolat(_) if allapot.nezo_nyitva => !allapot.nezo_video,
         Parancs::MentesMasolat(_) => allapot.van_foto_kijeloles,
@@ -557,6 +555,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Poszter => app.global::<crate::PoszterAllapot>().invoke_nyitas_kerve(),
         Parancs::WebExport(cel) => crate::webexport_felulet::menubol(app, cel),
         Parancs::Tomorites => app.global::<crate::TomoritAllapot>().invoke_nyitas_kerve(),
+        Parancs::GeocimkeTorles => app.global::<FigyelmeztetoAllapot>().invoke_geocimke_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::LegutobbiValtoztatasok => {
             app.invoke_nezet_menu_valasztva("menuFolderSortByChanged".into())

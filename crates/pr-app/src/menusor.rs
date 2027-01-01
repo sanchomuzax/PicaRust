@@ -206,6 +206,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuCreatePoster",
     "menuToolsFolderManager",
     "menuToolsAdjustTimestamp",
+    "menuToolsClearGeotag",
     "menuToolsPublishFtp",
     "menuToolsDedup",
     "menuToolsDedupManager",
