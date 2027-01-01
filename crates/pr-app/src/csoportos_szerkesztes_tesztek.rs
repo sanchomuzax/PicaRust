@@ -660,9 +660,16 @@ fn nezo_celkep_nelkul_szurke_es_a_nezo_kepere_hat() -> Eredmeny {
     var(&mut proba, "nézőbeli vörösszem", |_| {
         van_visszavonas() && ini(&mappa).contains("filters=grain2=1;autolight=1;redeye=1;")
     })?;
+    let kesz_elotte = super::teszt_kesz_sorszam();
     proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
     var(&mut proba, "nézőbeli vörösszem visszavonása", |_| {
         !van_visszavonas() && !ini(&mappa).contains("redeye")
+    })?;
+    // a kész köteg üzenete a nézőt újraolvastatja, addig a szerkesztő nem fogad kérést; az ini
+    // hamarabb kész, mint az üzenet, ezért a sorszámot is nézzük
+    var(&mut proba, "a néző újra szerkeszthető", |proba| {
+        super::teszt_kesz_sorszam() > kesz_elotte
+            && proba.app.get_szerkeszto_allapot().szerkesztheto
     })?;
     // az élesítés a csempéje beállítópaneljét nyitja, addig a többi effekt szürke
     proba.menupont_kattintas("menuPicture", "menuBatchSharpen")?;
