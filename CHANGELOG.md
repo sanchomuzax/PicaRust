@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.173.0] - 2027-01-01
+
+- A Kép menü Csoportos szerkesztés almenüjének Automatikus vörösszem-eltávolítás pontja a PicasaPy szerint kapcsolja a kijelölt képek vörösszem-jelölését: bekapcsolva csak a jelölést írja be, a képet még nem változtatja meg, kikapcsolva a kézi javítást is leveszi, amit a Visszavonás visszahoz; a videókat kihagyja és szól róla (#944).
+
 ## [0.172.0] - 2027-01-01
 
 - Az áthelyezés közben sorba állított szülőmappa-törlés az áthelyezés után lefut. (#1056)
