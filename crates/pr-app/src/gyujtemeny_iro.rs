@@ -15,7 +15,7 @@ use pr_ini::folder_category::{
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use super::{exportaltakat_egyesit, FeluletiEsemeny, GyujtemenyEsemeny};
+use super::{FeluletiEsemeny, GyujtemenyEsemeny};
 use crate::felulet_generalt::{ExportaltMappa, ProjektAllapot};
 use crate::gyujtemeny_lista;
 use crate::gyujtemeny_lista::rejtett_besorolas;
@@ -56,6 +56,8 @@ pub(crate) struct Besorolva {
     pub(crate) rejtve_maradt: Vec<String>,
     /// Az írási hiba után is azonnal elrejtett mappák; később újrapróbáljuk.
     pub(crate) sikertelen: Vec<String>,
+    /// A lemezről hiányzó (elérhetetlen) mappák.
+    pub(crate) nem_elerheto: Vec<String>,
     pub(crate) kategoria: Option<String>,
     pub(crate) utana: Utana,
     /// Az írások vége.
@@ -77,6 +79,7 @@ pub(super) fn ir(keres: Besorolas) -> Besorolva {
     let mut sikeres = Vec::new();
     let mut rejtve_maradt = Vec::new();
     let mut sikertelen = Vec::new();
+    let mut nem_elerheto = Vec::new();
     let mut hiba = None;
     for mappa in keres.mappak {
         let ut = Path::new(&mappa);
@@ -90,7 +93,10 @@ pub(super) fn ir(keres: Besorolas) -> Besorolva {
         }
         // a leválasztott mappát nem hozzuk létre újra
         let eredmeny = match (ut.is_dir(), keres.kategoria.as_deref()) {
-            (false, _) => Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
+            (false, _) => {
+                nem_elerheto.push(mappa.clone());
+                Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+            }
             (true, Some(kategoria)) if keres.utana == Utana::Semmi => {
                 set_folder_category(ut, kategoria).map(|()| false)
             }
@@ -112,6 +118,7 @@ pub(super) fn ir(keres: Besorolas) -> Besorolva {
         sikeres,
         rejtve_maradt,
         sikertelen,
+        nem_elerheto,
         kategoria: keres.kategoria,
         utana: keres.utana,
         kesz: Instant::now(),
@@ -179,6 +186,29 @@ pub(super) fn exportalt_besorolast_frissit(
         .collect();
     allapot.set_nyilvantartott(ModelRc::new(VecModel::from(sorok)));
     exportaltakat_egyesit(app);
+}
+
+/// Az „Exportált képek” sorai a nyilvántartott exportcélok (PicasaPy `exportedFolders`); a mappa
+/// besorolása csak a helyi menü pipájához kell.
+pub(crate) fn exportaltakat_egyesit(app: &AppWindow) {
+    let allapot = app.global::<ProjektAllapot>();
+    let besorolt: Vec<ExportaltMappa> = allapot.get_besorolt().iter().collect();
+    let sorok: Vec<ExportaltMappa> = allapot
+        .get_nyilvantartott()
+        .iter()
+        .map(|sor| ExportaltMappa {
+            // a listában nem álló mappa besorolása a nyilvántartott soré (#904)
+            kategoria: besorolt
+                .iter()
+                .find(|b| b.ut == sor.ut)
+                .map(|b| b.kategoria.clone())
+                .unwrap_or_else(|| sor.kategoria.clone()),
+            ..sor
+        })
+        .collect();
+    if !allapot.get_mappak().iter().eq(sorok.iter().cloned()) {
+        allapot.set_mappak(ModelRc::new(VecModel::from(sorok)));
+    }
 }
 
 impl GyujtemenyIro {

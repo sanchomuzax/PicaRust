@@ -28,6 +28,8 @@ mod folytatas;
 mod kep;
 #[path = "mappa_torles_942_levalasztott_tesztek.rs"]
 mod levalasztott;
+#[path = "mappa_torles_942_1261_tesztek.rs"]
+mod levalasztott_1261;
 #[path = "mappa_torles_942_rejtes_belyeg_tesztek.rs"]
 mod rejtes_belyeg;
 
