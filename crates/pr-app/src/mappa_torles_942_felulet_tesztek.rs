@@ -686,7 +686,23 @@ fn mappa_torles_942_a_frissites_helyi_es_fomenubol_ujraolvassa_a_mappakat() -> E
     proba.var("a főmenü teljes újraolvasása", |p| {
         p.foto_utak().contains(&helyi) && p.foto_utak().contains(&masik)
     })?;
-    proba.var("a főmenü újraírta az indexet", |_| {
+    Ok(())
+}
+
+/// Az indexet a frissítés után a mappafigyelő írja, ezért itt futnia kell.
+#[test]
+fn mappa_torles_942_a_fomenubol_frissitett_kep_az_indexbe_is_bekerul() -> Eredmeny942 {
+    let gyoker = keptar("942-ujraolvas-index", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("942-ujraolvas-index-adat")?;
+    let kuka = TesztGyorstar::uj("942-ujraolvas-index-kuka")?;
+    let masik = gyoker.0.join("2026-nyar").join("uj-fomenui.jpg");
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két induló kép", |p| p.lathato() == 2)?;
+    image::RgbImage::from_pixel(8, 8, image::Rgb([51, 61, 71]))
+        .save(&masik)
+        .map_err(hibaszoveg)?;
+    proba.fomenubol("refresh-thumbnails")?;
+    proba.var("az új kép az indexben", |_| {
         pr_index::Index::megnyit(&gyorstar.0.join(crate::munkasok::INDEX_FAJL))
             .and_then(|index| index.kepek(&gyoker.0.join("2026-nyar")))
             .is_ok_and(|kepek| kepek.iter().any(|kep| kep.ut == masik))
