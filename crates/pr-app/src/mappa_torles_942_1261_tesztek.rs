@@ -1,4 +1,4 @@
-//! Lecsatolt mappa elrejtése és újramegjelenítése a menüből (#1261, PicasaPy #4597).
+//! Lecsatolt mappa elrejtése és megjelenítése a menüből (#1261, PicasaPy #4597).
 
 use std::path::Path;
 
@@ -22,7 +22,7 @@ fn elerhetetlen_e(proba: &Proba, mappa: &Path) -> bool {
 }
 
 /// Lecsatolt mappa elrejtése a helyi menüből némán függőbe kerül, a Rejtett képek
-/// bekapcsolása után az újramegjelenítése mindkét menüből a PicasaPy `offline-unhide`
+/// bekapcsolása után a megjelenítése mindkét menüből a PicasaPy `offline-unhide`
 /// tájékoztatóját adja, és a mappa rejtett marad (#1261).
 #[test]
 fn a_lecsatolt_mappa_rejtese_es_megjelenitese_a_menubol_1261() -> Eredmeny942 {

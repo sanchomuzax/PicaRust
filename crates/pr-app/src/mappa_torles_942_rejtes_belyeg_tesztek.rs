@@ -733,6 +733,8 @@ fn a_lecsatolt_rejtett_mappa_megjelenitese_tajekoztatast_ad_1083() -> Eredmeny94
     proba.valaszd_a_mappat("2025-tel")?;
 
     // a meghajtó lecsatolva: a mappa eltűnik, az ini a helyén maradna, ha elérhető lenne
+    // a figyelő közben eltávolítaná a sort, és a menü már nem erre a mappára szólna
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
     let ini_elotte = std::fs::read(&ini).map_err(hibaszoveg)?;
     let lecsatolt = gyoker.0.join("2025-tel-lecsatolva");
     std::fs::rename(gyoker.0.join("2025-tel"), &lecsatolt).map_err(hibaszoveg)?;
