@@ -163,7 +163,7 @@ fn varj_feltetelre(
     mire: &str,
     mut feltetel: impl FnMut(&Proba) -> bool,
 ) -> Result<(), String> {
-    let veg = Instant::now() + Duration::from_secs(4);
+    let veg = Instant::now() + Duration::from_secs(20);
     while Instant::now() < veg {
         proba.kezelo.utem(&proba.app);
         let _ = rajz_puffer(&proba.ablak, proba.ablak.size().height as usize);
@@ -173,6 +173,19 @@ fn varj_feltetelre(
         std::thread::sleep(Duration::from_millis(10));
     }
     Err(format!("időtúllépés: {mire}"))
+}
+/// Az első fejlécsor látható leírása.
+fn elso_leiras(proba: &Proba) -> Option<String> {
+    Some(proba.kezelo.modell.row_data(0)?.leiras.to_string())
+}
+/// A mentés előtt indult beolvasás lassú gépen később is hozhatja még a régi leírást, ezért
+/// megvárja, hogy a várt szöveg egy teljes másodpercig megmaradjon.
+fn varj_tartos_leirasra(proba: &mut Proba, vart: &str) -> Result<(), String> {
+    let mut ota = None;
+    varj_feltetelre(proba, &format!("leírás: {vart:?}"), |p| {
+        ota = (elso_leiras(p).as_deref() == Some(vart)).then(|| ota.unwrap_or_else(Instant::now));
+        ota.is_some_and(|t: Instant| t.elapsed() >= Duration::from_secs(1))
+    })
 }
 fn valos_konyvtar_proba(gyoker: &Path, magassag: u32) -> Result<Proba, String> {
     let mut proba = Proba::uj(magassag)?;
@@ -301,12 +314,7 @@ fn leiras_kattintassal_gepelessel_es_enterrel_elmentodik_esc_elveti() -> Result<
         gepel(&mut proba, &format!("  {szoveg}  "));
         billentyu(&mut proba, Key::Return);
 
-        varj_feltetelre(&mut proba, "leírás mentése", |p| {
-            p.kezelo
-                .modell
-                .row_data(0)
-                .is_some_and(|s| s.leiras.as_str() == szoveg)
-        })?;
+        varj_tartos_leirasra(&mut proba, &szoveg)?;
         let nyers = fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
         assert!(nyers.contains("[a.png]"));
         assert!(nyers.contains("star=yes"));
@@ -317,12 +325,7 @@ fn leiras_kattintassal_gepelessel_es_enterrel_elmentodik_esc_elveti() -> Result<
         ctrl_a(&mut proba);
         billentyu(&mut proba, Key::Backspace);
         billentyu(&mut proba, Key::Return);
-        varj_feltetelre(&mut proba, "leírás visszaürítése", |p| {
-            p.kezelo
-                .modell
-                .row_data(0)
-                .is_some_and(|s| s.leiras.is_empty())
-        })?;
+        varj_tartos_leirasra(&mut proba, "")?;
     }
     Ok(())
 }
@@ -335,16 +338,7 @@ fn uresre_torolt_leiras_eltavolitja_a_kulcsot_es_hiba_visszaallit() -> Result<()
     fs::write(&ini_ut, "[Picasa]\ndescription=Régi\n").map_err(|h| h.to_string())?;
 
     let mut proba = valos_konyvtar_proba(&tmp.0, 680)?;
-    assert_eq!(
-        proba
-            .kezelo
-            .modell
-            .row_data(0)
-            .ok_or("nincs fejléc")?
-            .leiras
-            .as_str(),
-        "Régi"
-    );
+    assert_eq!(elso_leiras(&proba).as_deref(), Some("Régi"));
 
     let leiras_x = RACS_BAL + 60.0;
     let leiras_y = RACS_TETEJE + 122.0;
@@ -353,12 +347,7 @@ fn uresre_torolt_leiras_eltavolitja_a_kulcsot_es_hiba_visszaallit() -> Result<()
     billentyu(&mut proba, Key::Backspace);
     billentyu(&mut proba, Key::Return);
 
-    varj_feltetelre(&mut proba, "üres leírás törlése", |p| {
-        p.kezelo
-            .modell
-            .row_data(0)
-            .is_some_and(|s| s.leiras.is_empty())
-    })?;
+    varj_tartos_leirasra(&mut proba, "")?;
     let tartalom = fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
     assert!(!tartalom.contains("description="));
 
@@ -376,16 +365,7 @@ fn uresre_torolt_leiras_eltavolitja_a_kulcsot_es_hiba_visszaallit() -> Result<()
     varj_feltetelre(&mut proba, "sikertelen mentés visszaállítása", |p| {
         !p.kezelo.leiras_iro.var_e()
     })?;
-    assert_eq!(
-        proba
-            .kezelo
-            .modell
-            .row_data(0)
-            .ok_or("nincs fejléc")?
-            .leiras
-            .as_str(),
-        ""
-    );
+    assert_eq!(elso_leiras(&proba).as_deref(), Some(""));
     let utani_puffer = rajz_puffer(&proba.ablak, magassag);
     assert!(
         mentes_elotti_kep == leiras_csik(&utani_puffer),
