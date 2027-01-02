@@ -733,11 +733,13 @@ fn a_lecsatolt_rejtett_mappa_megjelenitese_tajekoztatast_ad_1083() -> Eredmeny94
     proba.valaszd_a_mappat("2025-tel")?;
 
     // a meghajtó lecsatolva: a mappa eltűnik, az ini a helyén maradna, ha elérhető lenne
-    // a figyelő közben eltávolítaná a sort, és a menü már nem erre a mappára szólna
-    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+    // a figyelő közben eltávolítaná a sort, és a menü már nem erre a mappára szólna: a zár
+    // megvárja a futó lépését, és amíg él, újat nem enged
+    let jelzo = std::sync::Arc::clone(&proba.kezelo.figyelo_olvasas);
+    let _figyelo_all = jelzo.athelyezes_zar();
     let ini_elotte = std::fs::read(&ini).map_err(hibaszoveg)?;
-    let lecsatolt = gyoker.0.join("2025-tel-lecsatolva");
-    std::fs::rename(gyoker.0.join("2025-tel"), &lecsatolt).map_err(hibaszoveg)?;
+    let lecsatolt = kuka.0.join("2025-tel-lecsatolva");
+    crate::lomtar::atnevez_kivarva(&gyoker.0.join("2025-tel"), &lecsatolt).map_err(hibaszoveg)?;
     let fuggo_elotte = crate::rejtett_mappak_pending::olvas(&gyorstar.0).map_err(hibaszoveg)?;
     proba.app.global::<HibasavAllapot>().set_szoveg("".into());
 
@@ -759,8 +761,8 @@ fn a_lecsatolt_rejtett_mappa_megjelenitese_tajekoztatast_ad_1083() -> Eredmeny94
         "a függő lista nem változhat"
     );
     assert!(
-        proba.fomenu_tiltott("menuFolderHide")?,
-        "a mappa rejtve maradt, az Elrejtés tétel tiltott"
+        !proba.fomenu_tiltott("menuFolderShow")?,
+        "a mappa rejtve maradt, a Megjelenítés tétel él"
     );
     Ok(())
 }

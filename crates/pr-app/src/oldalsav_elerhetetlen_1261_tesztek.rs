@@ -215,12 +215,14 @@ fn a_gyoker_torlese_utan_az_index_a_csillag_es_az_albumtagsag_megmarad_1261() ->
     let hatarido = Instant::now() + Duration::from_secs(30);
     let (mut eltunt_jott, mut album_frissult) = (false, false);
     while !(eltunt_jott && album_frissult) && Instant::now() < hatarido {
+        // a törlés utáni új kép az indexben: a törölt gyökér sorait is ez a frissítés vihetné el
+        album_frissult = album_frissult
+            || Index::megnyit(&adatok.join(INDEX_FAJL))
+                .and_then(|index| index.kepek(&helyi))
+                .is_ok_and(|kepek| kepek.iter().any(|k| k.ut == helyi.join("uj.jpg")));
         match be.recv_timeout(Duration::from_millis(250)) {
             Ok(Eredmeny::EltuntFigyeltGyokerek(lista)) if lista == vec![kulso.clone()] => {
                 eltunt_jott = true;
-            }
-            Ok(Eredmeny::AlbumAdat(_, _)) => {
-                album_frissult = true;
             }
             Ok(_) | Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,

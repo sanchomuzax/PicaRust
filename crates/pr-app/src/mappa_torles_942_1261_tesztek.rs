@@ -107,7 +107,14 @@ fn a_lecsatolt_mappa_rejtese_es_megjelenitese_a_menubol_1261() -> Eredmeny942 {
         sav.get_szoveg() == OFFLINE_UJRA_UZENET && sav.get_ertesites_szoveg() == sav.get_szoveg()
     })?;
 
-    // a mappa továbbra is rejtett marad
+    // a mappa továbbra is rejtett marad, és a függő elrejtés sem vész el: nélküle az újraindítás
+    // után előjönne
+    assert!(
+        crate::rejtett_mappak_pending::olvas(&gyorstar.0)
+            .map_err(hibaszoveg)?
+            .contains(almappa_ut.to_string_lossy().as_ref()),
+        "a megjelenítési kísérlet törölte a függő elrejtést"
+    );
     proba
         .app
         .invoke_nezet_menu_valasztva("menuViewHidden".into());
