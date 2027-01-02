@@ -728,3 +728,34 @@ fn mas_rendszeren_az_alapertelmezett_atiro_csak_a_wine_meghajtot_forditja_6656()
         Some("/mnt/kepek/kep.jpg".to_string())
     );
 }
+
+/// 6656: a kézi import félig kitöltött leképezés mezői hibát adnak, az üresen hagyottak
+/// egyedi leképezés nélkül mennek, és a platform alapértelmezett leképezése marad érvényben.
+#[test]
+fn a_kezi_import_felig_kitoltott_atiro_mezokkel_hibat_ad_6656() {
+    for (meghajto, helyi) in [(r"D:\Fotok", ""), ("", "/mnt/fotok"), ("  ", "/mnt")] {
+        assert_eq!(
+            PicasaAtvetel::kezi_import_ellenorzes("/picasa/Picasa2", meghajto, helyi),
+            Err(HIBA_KOD_KEZI_LEKEPEZES_KELL),
+            "{meghajto:?} és {helyi:?}"
+        );
+    }
+    assert_eq!(
+        PicasaAtvetel::kezi_import_ellenorzes("/picasa/Picasa2", "", ""),
+        Ok(KeziImportBemenet {
+            db3_mappa: "/picasa/Picasa2".to_string(),
+            egyedi_lekepezes: None,
+        }),
+        "üres mezőkkel nincs egyedi leképezés"
+    );
+    // egyedi leképezés híján a hívó az alapértelmezett leképezéssel dolgozik: Windowson az
+    // útvonal változatlan, máshol a Wine meghajtója fordul gyökérre, a többi kiesik
+    assert_eq!(
+        alapertelmezett_atiro(true).remap(r"C:\Users\felhasznalo\Pictures\kep.jpg"),
+        Some(r"C:\Users\felhasznalo\Pictures\kep.jpg".to_string())
+    );
+    assert_eq!(
+        alapertelmezett_atiro(false).remap(r"C:\Users\felhasznalo\Pictures\kep.jpg"),
+        None
+    );
+}
