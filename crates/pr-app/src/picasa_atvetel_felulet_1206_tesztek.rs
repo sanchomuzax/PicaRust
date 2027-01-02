@@ -68,6 +68,15 @@ fn a_valodi_elrendezesbol_az_adat_es_a_figyelt_mappa_is_atjon_1206() -> Result<(
         app.get_picasa_import_mappak()
     );
     assert_eq!(app.get_picasa_import_headline(), "Kész.");
+    // 6656: a valódi import úton a helyi mappa képe megkapja a kulcsszavait,
+    // átírás nélkül, ahogy ugyanazon a gépen a Picasa látta
+    assert!(
+        varj_feltetel(&ablak, || {
+            std::fs::read_to_string(fotok.join(".picasa.ini"))
+                .is_ok_and(|ini| ini.contains("keywords=tópart,nyaralás"))
+        }),
+        "a kulcsszavak nem kerültek a helyi mappa ini fájljába"
+    );
     let bajtok = std::fs::read(minta.gyorstar.join("watchedfolders.txt"))
         .map_err(|hiba| hiba.to_string())?;
     let lista = pr_scan::watched::read_watched_folders(&bajtok).map_err(|hiba| hiba.to_string())?;
