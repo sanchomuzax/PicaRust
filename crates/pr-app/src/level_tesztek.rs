@@ -690,5 +690,10 @@ fn a_takaritas_a_mappa_nevevel_egyezo_link_celjat_nem_torli() -> Result<(), Stri
         SystemTime::now() + Duration::from_secs(2 * 3600),
     );
     assert!(cel.ut().join("adat.txt").is_file(), "a link célja marad");
+    assert!(
+        link.symlink_metadata()
+            .is_ok_and(|adatok| adatok.file_type().is_symlink()),
+        "maga a link is marad"
+    );
     Ok(())
 }
