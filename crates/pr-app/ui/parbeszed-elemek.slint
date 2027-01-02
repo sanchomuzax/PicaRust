@@ -41,6 +41,8 @@ export component PicasaGomb inherits Rectangle {
     in property <bool> zold;
     // vízszintes finomhangolás, ahol a Qt törtszélességű szövege 1 képponttal odébb ül (#629)
     in property <length> felirat-eltolas: 0px;
+    // függőleges finomhangolás ugyanerre (#983)
+    in property <length> felirat-eltolas-y: 0px;
     // a letiltást a hívó halványítja (a gyorsnéző az egész gombot 25%-osra), itt a szín a nyugalmi
     in property <bool> kulso-halvanyitas;
     in property <bool> auto-ismetles: false;
@@ -83,7 +85,7 @@ export component PicasaGomb inherits Rectangle {
     Text {
         x: (parent.width - self.width) / 2 + root.felirat-eltolas;
         // a PicasaPy alapvonala a középnél 1 képponttal lejjebb van
-        y: (parent.height - self.height) / 2 + 1px;
+        y: (parent.height - self.height) / 2 + 1px + root.felirat-eltolas-y;
         text: root.felirat;
         // a tinta 80%-os átlátszatlansággal
         color: root.halvany ? #bebebd : root.zold ? #ffffff : #1c1b19cc;

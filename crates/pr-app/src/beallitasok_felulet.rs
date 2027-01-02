@@ -353,7 +353,7 @@ fn bekot_megnyitas(
             m.sorszam += 1;
             let b = app.global::<BeallitasokAllapot>();
             b.set_fuggoben_tallozas(m.tallozas.is_some());
-            m.alap = Some(BeallitasErtekek::allapotbol(&b));
+            m.alap = Some(BeallitasErtekek::allapotbol(&app));
             // a függő cél még nincs mentve: a megnyitás olvasása nem hozhatja vissza a régit
             m.kesoi_cel = m.fuggo_celok.back().cloned();
             m.cel_valasztva = false;
@@ -428,7 +428,7 @@ fn bekot_mentes(
             return;
         };
         let b = app.global::<BeallitasokAllapot>();
-        let mut uj = BeallitasErtekek::allapotbol(&b);
+        let mut uj = BeallitasErtekek::allapotbol(&app);
         b.set_gyorsitotar(false);
         b.set_p_gyorsitotar(false);
         let (megnyitas, regi) = {
@@ -580,7 +580,7 @@ fn valaszok_idozitoje(
     let mut alkalmazott_fajltipusok = app
         .global::<BeallitasokAllapot>()
         .get_betoltve()
-        .then(|| BeallitasErtekek::allapotbol(&app.global::<BeallitasokAllapot>()).fajltipusok);
+        .then(|| BeallitasErtekek::allapotbol(app).fajltipusok);
     let idozito = slint::Timer::default();
     idozito.start(
         slint::TimerMode::Repeated,
@@ -598,7 +598,7 @@ fn valaszok_idozitoje(
             let b = app.global::<BeallitasokAllapot>();
             if b.get_betoltve() {
                 // a mentett kapcsolók késve érkezve is szűrnek (#1003)
-                let fajltipusok = BeallitasErtekek::allapotbol(&b).fajltipusok;
+                let fajltipusok = BeallitasErtekek::allapotbol(&app).fajltipusok;
                 if alkalmazott_fajltipusok != Some(fajltipusok) {
                     alkalmazott_fajltipusok = Some(fajltipusok);
                     hatasok.fajltipusok_alkalmazasa(&app, fajltipusok);
@@ -649,6 +649,9 @@ mod beallitasok_maradek_tesztek;
 #[cfg(test)]
 #[path = "beallitasok_fajltipusok_tesztek.rs"]
 mod fajltipusok_tesztek;
+#[cfg(test)]
+#[path = "level_beallitas_tesztek.rs"]
+mod level_beallitas_tesztek;
 #[cfg(test)]
 #[path = "nezo_kilepes_874_tesztek.rs"]
 mod nezo_kilepes_874_tesztek;

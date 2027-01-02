@@ -41,6 +41,7 @@ pub(crate) struct TaroltBeallitasOpciok {
     pub(crate) nyelv_varakozo: Option<String>,
     pub(crate) import_cel: Option<String>,
     pub(crate) utolso_beallitas_ful: Option<String>,
+    pub(crate) level: crate::level::beallitas::TaroltLevel,
 }
 
 /// Logikai beállítás értelmezése a tárolt szövegből (`true`/`false`/`1`/`0`), hibásnál alapértékkel.
@@ -82,7 +83,8 @@ pub(super) fn ertelmez_kulcs(opciok: &mut TaroltBeallitasOpciok, kulcs: &str, er
         }
         KULCS_UTOLSO_BEALLITAS_FUL => opciok.utolso_beallitas_ful = Some(ertek.to_owned()),
         _ => {
-            return fajltipusok::ertelmez_kulcs(&mut opciok.fajltipusok, kulcs, ertek)
+            return opciok.level.ertelmez_kulcs(kulcs, ertek)
+                || fajltipusok::ertelmez_kulcs(&mut opciok.fajltipusok, kulcs, ertek)
                 || gyujtemenyek::ertelmez_kulcs(&mut opciok.gyujtemenyek, kulcs, ertek)
         }
     }
