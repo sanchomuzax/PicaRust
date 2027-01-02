@@ -77,6 +77,8 @@ impl TitokTar for MemoriaTitokKliens {
 
 #[path = "webexport_biztonsag_tesztek.rs"]
 mod biztonsag;
+#[path = "webexport_991_felulet_tesztek.rs"]
+mod felulet_991;
 
 fn hiba(e: impl std::fmt::Display) -> String {
     e.to_string()

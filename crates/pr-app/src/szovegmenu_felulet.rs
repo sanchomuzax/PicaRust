@@ -51,6 +51,11 @@ impl SzovegParancs {
             Self::Visszavonas | Self::Kivagas | Self::Beillesztes | Self::Torles
         )
     }
+
+    /// Jelszómezőben tilos a vágólapra másolás és a kivágás.
+    pub fn jelszo_tiltja(self) -> bool {
+        matches!(self, Self::Kivagas | Self::Masolas)
+    }
 }
 
 /// A tétel parancsa az azonosítója szerint.

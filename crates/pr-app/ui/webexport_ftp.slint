@@ -167,6 +167,7 @@ export component WebExportSzovegMezo inherits Rectangle {
         nem-ures: beviteli.text != "";
         visszavonhato: root.visszavonhato;
         csak-olvashato: !root.engedelyezett;
+        jelszo: root.jelszo;
         fokusz-kerve => { beviteli.focus(); }
     }
 
@@ -198,6 +199,12 @@ export component WebExportSzovegMezo inherits Rectangle {
             // a mezőben a fókusz nem a főablaké: az Esc innen is a párbeszédé
             if (esemeny.text == Key.Escape) {
                 WebExportAllapot.billentyu(esemeny.text);
+                return accept;
+            }
+            if (root.jelszo && esemeny.modifiers.control && !esemeny.modifiers.alt
+                    && !esemeny.modifiers.meta
+                    && (esemeny.text == "c" || esemeny.text == "C"
+                        || esemeny.text == "x" || esemeny.text == "X")) {
                 return accept;
             }
             SzovegMenuAllapot.mezo-kurzor(root.mezo-id, self.text,

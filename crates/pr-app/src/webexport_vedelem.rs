@@ -92,17 +92,25 @@ fn athelyez(forras: &Path, cel: &Path) -> Result<(), WebExportHiba> {
     fajlok.sort();
     let mut jegyzek = jegyzek_olvas(cel)?;
 
-    let idegenek: Vec<String> = fajlok
-        .iter()
-        .filter(|rel| idegent_irna_felul(forras, cel, rel, &jegyzek))
-        .map(|rel| kulcs(rel))
-        .collect();
+    let mut allapotok = Vec::with_capacity(fajlok.len());
+    let mut idegenek = Vec::new();
+    for rel in &fajlok {
+        let allapot = cel_allapota(forras, cel, rel, &jegyzek);
+        if matches!(allapot, CelAllapot::IdegenKulonbozik) {
+            idegenek.push(kulcs(rel));
+        }
+        allapotok.push(allapot);
+    }
     if !idegenek.is_empty() {
         return Err(utkozes(&idegenek));
     }
 
     let mut eredmeny = Ok(());
-    for rel in &fajlok {
+    for (rel, allapot) in fajlok.iter().zip(allapotok) {
+        if matches!(allapot, CelAllapot::IdegenAzonos) {
+            // az azonos tartalmú idegen fájl érintetlen marad, és nem lesz az export része
+            continue;
+        }
         match egyet_athelyez(&forras.join(rel), &cel.join(rel)) {
             Ok(jegy) => {
                 jegyzek.insert(kulcs(rel), jegy);
@@ -115,6 +123,12 @@ fn athelyez(forras: &Path, cel: &Path) -> Result<(), WebExportHiba> {
     }
     // félbemaradt áthelyezés után is saját marad, ami már a helyén van
     jegyzek_ir(cel, &jegyzek).and(eredmeny)
+}
+
+enum CelAllapot {
+    Irhato,
+    IdegenAzonos,
+    IdegenKulonbozik,
 }
 
 fn egyet_athelyez(innen: &Path, ide: &Path) -> std::io::Result<Jegy> {
@@ -147,12 +161,12 @@ fn kulcs(rel: &Path) -> String {
         .join("/")
 }
 
-fn idegent_irna_felul(
+fn cel_allapota(
     forras: &Path,
     cel: &Path,
     rel: &Path,
     jegyzek: &BTreeMap<String, Jegy>,
-) -> bool {
+) -> CelAllapot {
     // egy fájl áll ott, ahová mappa kellene
     let utban_all = rel
         .ancestors()
@@ -161,18 +175,60 @@ fn idegent_irna_felul(
         .map(|szulo| cel.join(szulo))
         .any(|ut| ut.symlink_metadata().is_ok() && !ut.is_dir());
     if utban_all {
-        return true;
+        return CelAllapot::IdegenKulonbozik;
     }
     let ide = cel.join(rel);
     match ide.symlink_metadata() {
-        Err(hiba) => hiba.kind() != ErrorKind::NotFound,
-        Ok(adat) if !adat.is_file() => true,
+        Err(hiba) if hiba.kind() == ErrorKind::NotFound => CelAllapot::Irhato,
+        Err(_) => CelAllapot::IdegenKulonbozik,
+        Ok(adat) if !adat.is_file() => CelAllapot::IdegenKulonbozik,
         Ok(_) => {
             let Ok(regi) = ujjlenyomat(&ide) else {
-                return true;
+                return CelAllapot::IdegenKulonbozik;
             };
-            let azonos = ujjlenyomat(&forras.join(rel)).is_ok_and(|uj| uj == regi);
-            !azonos && jegyzek.get(&kulcs(rel)) != Some(&regi)
+            if jegyzek.get(&kulcs(rel)) == Some(&regi) {
+                return CelAllapot::Irhato;
+            }
+            if fajlok_egyeznek(&forras.join(rel), &ide).unwrap_or(false) {
+                CelAllapot::IdegenAzonos
+            } else {
+                CelAllapot::IdegenKulonbozik
+            }
+        }
+    }
+}
+
+fn fajlok_egyeznek(elso: &Path, masodik: &Path) -> std::io::Result<bool> {
+    let meta1 = std::fs::symlink_metadata(elso)?;
+    let meta2 = std::fs::symlink_metadata(masodik)?;
+    if meta1.len() != meta2.len() {
+        return Ok(false);
+    }
+    let mut f1 = std::fs::File::open(elso)?;
+    let mut f2 = std::fs::File::open(masodik)?;
+    let mut p1 = vec![0_u8; 64 * 1024];
+    let mut p2 = vec![0_u8; 64 * 1024];
+    loop {
+        let n1 = f1.read(&mut p1)?;
+        let n2 = f2.read(&mut p2[..n1])?;
+        if n1 == 0 {
+            return Ok(f2.read(&mut p2[..1])? == 0);
+        }
+        if n2 == 0 {
+            return Ok(false);
+        }
+        if p1[..n1] != p2[..n2] {
+            return Ok(false);
+        }
+        if n2 < n1 {
+            let mut hatra = n2;
+            while hatra < n1 {
+                let d = f2.read(&mut p2[hatra..n1])?;
+                if d == 0 || p1[hatra..hatra + d] != p2[hatra..hatra + d] {
+                    return Ok(false);
+                }
+                hatra += d;
+            }
         }
     }
 }

@@ -1,10 +1,12 @@
 //! FTP-fiókok kezelése és jelszótárolása (#991, #5713).
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::io::Write;
 use std::path::PathBuf;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Command;
+#[cfg(target_os = "macos")]
+use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::beallitas_tar;
@@ -256,18 +258,27 @@ impl TitokTar for RendszerKulcstar {
         }
         #[cfg(target_os = "macos")]
         {
-            let statusz = Command::new("security")
-                .args([
-                    "add-generic-password",
-                    "-U",
-                    "-s",
-                    szolgaltatas,
-                    "-a",
-                    fiok,
-                    "-w",
-                    jelszo,
-                ])
-                .status()
+            // a jelszó a parancsargumentum helyett a szabványos bemeneten megy be (`security -i`)
+            let mut gyerek = Command::new("security")
+                .arg("-i")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .map_err(|_| "A rendszer kulcstára nem érhető el.".to_owned())?;
+            if let Some(mut bemenet) = gyerek.stdin.take() {
+                let parancs = format!(
+                    "add-generic-password -U -s {} -a {} -w {}\n",
+                    macos_idezojelbe(szolgaltatas),
+                    macos_idezojelbe(fiok),
+                    macos_idezojelbe(jelszo),
+                );
+                bemenet
+                    .write_all(parancs.as_bytes())
+                    .map_err(|_| "A rendszer kulcstára nem érhető el.".to_owned())?;
+            }
+            let statusz = gyerek
+                .wait()
                 .map_err(|_| "A rendszer kulcstára nem érhető el.".to_owned())?;
             if statusz.success() {
                 Ok(())
@@ -285,17 +296,27 @@ impl TitokTar for RendszerKulcstar {
     fn jelszo_torol(&self, szolgaltatas: &str, fiok: &str) -> Result<(), String> {
         #[cfg(target_os = "linux")]
         {
-            let _ = Command::new("secret-tool")
+            let statusz = Command::new("secret-tool")
                 .args(["clear", "service", szolgaltatas, "account", fiok])
-                .status();
-            Ok(())
+                .status()
+                .map_err(|_| "A rendszer kulcstára nem érhető el.".to_owned())?;
+            if statusz.success() {
+                Ok(())
+            } else {
+                Err("A mentett FTP-jelszó törlése sikertelen.".to_owned())
+            }
         }
         #[cfg(target_os = "macos")]
         {
-            let _ = Command::new("security")
+            let statusz = Command::new("security")
                 .args(["delete-generic-password", "-s", szolgaltatas, "-a", fiok])
-                .status();
-            Ok(())
+                .status()
+                .map_err(|_| "A rendszer kulcstára nem érhető el.".to_owned())?;
+            if statusz.success() || statusz.code() == Some(44) {
+                Ok(())
+            } else {
+                Err("A mentett FTP-jelszó törlése sikertelen.".to_owned())
+            }
         }
         #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         {
@@ -303,6 +324,20 @@ impl TitokTar for RendszerKulcstar {
             Ok(())
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn macos_idezojelbe(ertek: &str) -> String {
+    let mut ki = String::with_capacity(ertek.len() + 2);
+    ki.push('"');
+    for k in ertek.chars() {
+        if k == '"' || k == '\\' {
+            ki.push('\\');
+        }
+        ki.push(k);
+    }
+    ki.push('"');
+    ki
 }
 
 /// Beállítás-hordozó: valódi INI-mappa vagy írható teszttároló.
@@ -492,6 +527,7 @@ impl<'a> FtpFiokTar<'a> {
     }
 
     pub(crate) fn torol(&self, azonosito: &str) -> Result<(), String> {
+        self.titok.jelszo_torol(KULCSTAR_SZOLGALTATAS, azonosito)?;
         let uj_lista: Vec<FtpFiok> = self
             .listaz()
             .into_iter()
@@ -502,7 +538,6 @@ impl<'a> FtpFiokTar<'a> {
         if self.kivalasztott_azonosito() == azonosito {
             self.beallitas.ir(KULCS_KIVALASZTOTT_FTP, None)?;
         }
-        self.titok.jelszo_torol(KULCSTAR_SZOLGALTATAS, azonosito)?;
         Ok(())
     }
 }

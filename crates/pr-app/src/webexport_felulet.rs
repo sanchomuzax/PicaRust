@@ -50,6 +50,8 @@ pub(crate) struct WebExportKornyezet {
     pub(crate) egyeni_sablon_mappa: Option<PathBuf>,
     pub(crate) ftp_port: u16,
     pub(crate) ftp_idotullepes: Duration,
+    #[cfg(test)]
+    pub(crate) haladas_zsilip: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl Default for WebExportKornyezet {
@@ -61,6 +63,8 @@ impl Default for WebExportKornyezet {
             egyeni_sablon_mappa: None,
             ftp_port: 21,
             ftp_idotullepes: Duration::from_secs(20),
+            #[cfg(test)]
+            haladas_zsilip: None,
         }
     }
 }
@@ -310,6 +314,7 @@ fn bekot_visszahivasok(app: &AppWindow, kozos: &Rc<Kozos>) {
             let Some(app) = gy_app.upgrade() else { return };
             app.global::<WebExportAllapot>().set_sablon_id(id);
             frissit_kivalasztott_tulajdonsagokat(&app, &k);
+            frissit_egyeni_elonezet(&app, &k);
         });
     }
     {
@@ -324,6 +329,7 @@ fn bekot_visszahivasok(app: &AppWindow, kozos: &Rc<Kozos>) {
             {
                 f.set_sablon_id(elem.id);
                 frissit_kivalasztott_tulajdonsagokat(&app, &k);
+                frissit_egyeni_elonezet(&app, &k);
             }
         });
     }
@@ -459,24 +465,28 @@ fn utem(app: &AppWindow, k: &Kozos) {
     let uzenetek: Vec<HatterUzenet> = {
         let mut m = k.munkamenet.borrow_mut();
         if m.csatornak.is_empty() {
-            return;
+            Vec::new()
+        } else {
+            let mut lista = Vec::new();
+            m.csatornak.retain(|csat| loop {
+                match csat.try_recv() {
+                    Ok(uz) => lista.push(uz),
+                    Err(TryRecvError::Empty) => break true,
+                    Err(TryRecvError::Disconnected) => break false,
+                }
+            });
+            lista
         }
-        let mut lista = Vec::new();
-        m.csatornak.retain(|csat| loop {
-            match csat.try_recv() {
-                Ok(uz) => lista.push(uz),
-                Err(TryRecvError::Empty) => break true,
-                Err(TryRecvError::Disconnected) => break false,
-            }
-        });
-        lista
     };
 
+    let volt_uzenet = !uzenetek.is_empty();
     for uz in uzenetek {
         feldolgoz_uzenet(app, k, uz);
     }
     frissit_egyeni_elonezet(app, k);
-    frissit_kivalasztott_tulajdonsagokat(app, k);
+    if volt_uzenet {
+        frissit_kivalasztott_tulajdonsagokat(app, k);
+    }
 }
 
 fn feldolgoz_uzenet(app: &AppWindow, k: &Kozos, uz: HatterUzenet) {

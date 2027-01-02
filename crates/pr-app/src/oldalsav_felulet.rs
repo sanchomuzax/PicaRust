@@ -120,7 +120,7 @@ fn ertelmezett_oldalsav_szelesseg(ertek: Option<&str>) -> f32 {
 
 /// A bal oldalsáv, a nézetmenü és a háttérbeállítás-író közös felületi állapota.
 pub(crate) struct OldalsavKezelo {
-    pub(super) modell: OldalsavModell,
+    pub(crate) modell: OldalsavModell,
     pub(super) lista: Rc<VecModel<MappaElem>>,
     pub(crate) albumok: AlbumokKezelo,
     boritok: HashMap<String, Image>,
