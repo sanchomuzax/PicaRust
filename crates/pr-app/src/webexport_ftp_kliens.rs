@@ -328,16 +328,7 @@ fn fajl_feltoltes(
     if skod != 150 && skod != 125 {
         return Err(format!("STOR {fajlnev} sikertelen: {skod} {suz}"));
     }
-    let mut puffer = [0_u8; 64 * 1024];
-    loop {
-        let db = forras.read(&mut puffer).map_err(|h| h.to_string())?;
-        if db == 0 {
-            break;
-        }
-        adat_kapcs
-            .write_all(&puffer[..db])
-            .map_err(|h| h.to_string())?;
-    }
+    stream_masolas(&mut forras, &mut adat_kapcs).map_err(|h| h.to_string())?;
     adat_kapcs.flush().map_err(|h| h.to_string())?;
     drop(adat_kapcs);
     let (vkod, vuz) = valasz_olvas(olvaso)?;
@@ -345,4 +336,19 @@ fn fajl_feltoltes(
         return Err(format!("STOR befejezése sikertelen: {vkod} {vuz}"));
     }
     Ok(())
+}
+
+/// Darabokban (legfeljebb 64 KiB pufferrel) másolja a forrást a célba, így a nagy film nem
+/// kerül egyben a memóriába.
+pub(crate) fn stream_masolas(forras: &mut dyn Read, cel: &mut dyn Write) -> std::io::Result<u64> {
+    let mut puffer = [0_u8; 64 * 1024];
+    let mut osszes = 0_u64;
+    loop {
+        let db = forras.read(&mut puffer)?;
+        if db == 0 {
+            return Ok(osszes);
+        }
+        cel.write_all(&puffer[..db])?;
+        osszes = osszes.saturating_add(u64::try_from(db).unwrap_or(u64::MAX));
+    }
 }

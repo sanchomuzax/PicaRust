@@ -204,20 +204,21 @@ fn fajlok_egyeznek(elso: &Path, masodik: &Path) -> std::io::Result<bool> {
     if meta1.len() != meta2.len() {
         return Ok(false);
     }
-    let mut f1 = std::fs::File::open(elso)?;
-    let mut f2 = std::fs::File::open(masodik)?;
+    let f1 = std::fs::File::open(elso)?;
+    let f2 = std::fs::File::open(masodik)?;
+    olvasok_egyeznek(f1, f2)
+}
+
+fn olvasok_egyeznek(mut f1: impl Read, mut f2: impl Read) -> std::io::Result<bool> {
     let mut p1 = vec![0_u8; 64 * 1024];
     let mut p2 = vec![0_u8; 64 * 1024];
     loop {
         let n1 = f1.read(&mut p1)?;
-        let n2 = f2.read(&mut p2[..n1])?;
         if n1 == 0 {
             return Ok(f2.read(&mut p2[..1])? == 0);
         }
-        if n2 == 0 {
-            return Ok(false);
-        }
-        if p1[..n1] != p2[..n2] {
+        let n2 = f2.read(&mut p2[..n1])?;
+        if n2 == 0 || p1[..n2] != p2[..n2] {
             return Ok(false);
         }
         if n2 < n1 {
@@ -306,6 +307,72 @@ mod tesztek {
             mappa.ut().to_path_buf()
         };
         assert!(!ut.exists(), "az átmeneti mappa megmaradt");
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod rovid_olvasas_tesztek {
+    use std::io::{self, Read};
+
+    struct DaraboltOlvaso<'a> {
+        adat: &'a [u8],
+        poz: usize,
+        max_darab: usize,
+    }
+
+    impl Read for DaraboltOlvaso<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if self.poz >= self.adat.len() || buf.is_empty() {
+                return Ok(0);
+            }
+            let n = buf
+                .len()
+                .min(self.max_darab)
+                .min(self.adat.len() - self.poz);
+            buf[..n].copy_from_slice(&self.adat[self.poz..self.poz + n]);
+            self.poz += n;
+            Ok(n)
+        }
+    }
+
+    #[test]
+    fn azonos_tartalom_darabolt_olvasassal_is_egyezik_991() -> Result<(), String> {
+        let minta: Vec<u8> = (0..1000).map(|i| (i % 251) as u8).collect();
+        let egyezik = super::olvasok_egyeznek(
+            DaraboltOlvaso {
+                adat: &minta,
+                poz: 0,
+                max_darab: 13,
+            },
+            DaraboltOlvaso {
+                adat: &minta,
+                poz: 0,
+                max_darab: 5,
+            },
+        )
+        .map_err(|h| h.to_string())?;
+        assert!(
+            egyezik,
+            "a rövid olvasás miatt az azonos tartalmat eltérőnek látta"
+        );
+
+        let mut mas = minta.clone();
+        mas[999] ^= 1;
+        let kulonbozik = super::olvasok_egyeznek(
+            DaraboltOlvaso {
+                adat: &minta,
+                poz: 0,
+                max_darab: 13,
+            },
+            DaraboltOlvaso {
+                adat: &mas,
+                poz: 0,
+                max_darab: 5,
+            },
+        )
+        .map_err(|h| h.to_string())?;
+        assert!(!kulonbozik);
         Ok(())
     }
 }

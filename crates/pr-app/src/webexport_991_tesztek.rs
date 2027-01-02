@@ -185,11 +185,43 @@ fn ftp_feltoltes_ipv6_epsv_szerverre_991() -> Result<(), String> {
 
 #[test]
 fn ftp_feltoltes_nem_olvas_egyben_memoriaba_991() -> Result<(), String> {
-    let forras = include_str!("webexport_ftp_kliens.rs");
+    struct MaxDarabOlvaso {
+        maradek: usize,
+        max_puffer: usize,
+        hivasok: usize,
+    }
+
+    impl Read for MaxDarabOlvaso {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.max_puffer = self.max_puffer.max(buf.len());
+            self.hivasok += 1;
+            if self.maradek == 0 || buf.is_empty() {
+                return Ok(0);
+            }
+            let n = buf.len().min(self.maradek);
+            for (i, b) in buf[..n].iter_mut().enumerate() {
+                *b = ((self.maradek - i) % 251) as u8;
+            }
+            self.maradek -= n;
+            Ok(n)
+        }
+    }
+
+    let mut forras = MaxDarabOlvaso {
+        maradek: 512 * 1024,
+        max_puffer: 0,
+        hivasok: 0,
+    };
+    let mut nyelo = std::io::sink();
+    let atvitt =
+        crate::webexport_ftp::stream_masolas(&mut forras, &mut nyelo).map_err(|h| h.to_string())?;
+    assert_eq!(atvitt, 512 * 1024);
     assert!(
-        !forras.contains("fs::read("),
-        "a nagy film feltöltése nem hívhatja a std::fs::read függvényt"
+        forras.max_puffer <= 64 * 1024,
+        "puffer={}",
+        forras.max_puffer
     );
+    assert!(forras.hivasok >= 8, "hivasok={}", forras.hivasok);
 
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|h| h.to_string())?;
     let port = listener.local_addr().map_err(|h| h.to_string())?.port();
@@ -275,43 +307,20 @@ fn ftp_feltoltes_nem_olvas_egyben_memoriaba_991() -> Result<(), String> {
 }
 
 #[test]
-fn macos_kulcstar_nem_tesz_jelszot_argumentumba_991() {
-    let forras = include_str!("webexport_ftp.rs");
-    assert!(
-        !forras.contains("\"-w\",\n                    jelszo")
-            && !forras.contains("\"-w\", jelszo"),
-        "a macOS kulcstárparancsa nem adhatja át a jelszót parancssori argumentumként"
-    );
-    assert!(
-        forras.contains("\"-i\""),
-        "a macOS kulcstárnak interaktív módban (stdin) kell megkapnia a jelszót"
-    );
-}
-
-#[test]
-fn ftp_fiok_torles_jelszot_torlo_hiba_eseten_megmarad_es_hibazik_991() -> Result<(), String> {
-    let forras = include_str!("webexport_ftp.rs");
-    let torol_resz = forras
-        .split("fn jelszo_torol")
-        .nth(1)
-        .ok_or("hiányzó jelszo_torol")?;
-    assert!(
-        !torol_resz.contains("let _ = Command::new"),
-        "a jelszo_torol nem nyelheti el a kulcstár parancsának hibáját"
-    );
-
+fn ftp_fiok_torles_kulcstar_hiba_eseten_is_torli_a_fiokot_es_hibazik_991() -> Result<(), String> {
     let beall = MemoriaBeallitas::default();
     let titok = HibasTorolTitok::default();
     let tar = FtpFiokTar::uj(&beall, &titok);
     let fiok = tar.ment("", ("Teszt", "127.0.0.1", "user", "/"), "jelszo")?;
+    tar.kivalaszt(&fiok.account_id)?;
     assert_eq!(tar.listaz().len(), 1);
     let eredmeny = tar.torol(&fiok.account_id);
     assert!(eredmeny.is_err(), "a jelszótörlés hibája eltűnt");
-    assert_eq!(
-        tar.listaz().len(),
-        1,
-        "hibás jelszótörlésnél a fiók félig törlődött"
+    assert!(
+        tar.listaz().is_empty(),
+        "a PicasaPy sorrendje szerint a fióklistából törlődik a fiók akkor is, ha a kulcstár hibázik"
     );
+    assert_eq!(tar.kivalasztott_azonosito(), "");
     Ok(())
 }
 

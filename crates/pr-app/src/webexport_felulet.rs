@@ -69,6 +69,12 @@ impl Default for WebExportKornyezet {
     }
 }
 
+#[derive(Clone)]
+pub(super) enum ElonezetAdat {
+    Rgb(u32, u32, Vec<u8>),
+    Svg(Vec<u8>),
+}
+
 pub(super) enum HatterUzenet {
     Inicializalva {
         generacio: u64,
@@ -80,7 +86,7 @@ pub(super) enum HatterUzenet {
         mentett_sablon: String,
         ftp_fiokok: Vec<FtpFiok>,
         kivalasztott_ftp: String,
-        egyeni_elonezetek: HashMap<String, (u32, u32, Vec<u8>)>,
+        egyeni_elonezetek: HashMap<String, ElonezetAdat>,
     },
     Tallozva(Result<Option<PathBuf>, String>),
     Halad(usize, usize),
@@ -125,7 +131,7 @@ pub(super) struct Munkamenet {
     pub(super) csatornak: Vec<Receiver<HatterUzenet>>,
     /// Fiókmentés vagy -törlés fut: a második kattintás nem hoz létre újabb fiókot.
     pub(super) ftp_mentes_fut: bool,
-    pub(super) elonezetek: HashMap<String, (u32, u32, Vec<u8>)>,
+    pub(super) elonezetek: HashMap<String, ElonezetAdat>,
     pub(super) elonezet_betoltve: Option<String>,
 }
 
@@ -578,7 +584,7 @@ fn feldolgoz_uzenet(app: &AppWindow, k: &Kozos, uz: HatterUzenet) {
             f.set_megszakitas_kerdes(false);
             f.set_kesz_mappa(mappa.into());
             f.set_kesz_oldalak(i32::try_from(oldalak).unwrap_or(0));
-            f.set_kihagyott_figyelmeztetes(kihagyott_szoveg(&kihagyott).into());
+            f.set_kihagyott_figyelmeztetes(hatter::kihagyott_szoveg(&kihagyott).into());
             k.munkamenet.borrow_mut().megszakitas = None;
         }
         HatterUzenet::KeszFtp {
@@ -590,7 +596,7 @@ fn feldolgoz_uzenet(app: &AppWindow, k: &Kozos, uz: HatterUzenet) {
             f.set_megszakitas_kerdes(false);
             f.set_kesz_fiok(fiok_nev.into());
             f.set_kesz_oldalak(i32::try_from(fajlok).unwrap_or(0));
-            f.set_kihagyott_figyelmeztetes(kihagyott_szoveg(&kihagyott).into());
+            f.set_kihagyott_figyelmeztetes(hatter::kihagyott_szoveg(&kihagyott).into());
             k.munkamenet.borrow_mut().megszakitas = None;
         }
         HatterUzenet::Megszakitva => {
@@ -618,6 +624,9 @@ fn feldolgoz_uzenet(app: &AppWindow, k: &Kozos, uz: HatterUzenet) {
             hiba,
         } => {
             k.munkamenet.borrow_mut().ftp_mentes_fut = false;
+            let szerkesztett = f.get_ftp_szerkesztett_id().to_string();
+            let torolve_listabol =
+                !szerkesztett.is_empty() && !fiokok.iter().any(|x| x.account_id == szerkesztett);
             ftp_fiok_modellt_frissit(app, fiokok, &kivalasztott, k);
             if let Some(h) = hiba {
                 f.set_ftp_fiok_hiba(h.into());
@@ -630,21 +639,11 @@ fn feldolgoz_uzenet(app: &AppWindow, k: &Kozos, uz: HatterUzenet) {
                 f.set_ftp_szerkeszto_nyitva(false);
             } else if uj_mod {
                 ftp_uj_mezok(&f);
+            } else if torolve_listabol {
+                f.set_ftp_szerkesztett_id(SharedString::default());
             }
         }
     }
-}
-
-fn kihagyott_szoveg(kihagyott: &[String]) -> String {
-    if kihagyott.is_empty() {
-        return String::new();
-    }
-    let mintak: Vec<&str> = kihagyott.iter().take(3).map(String::as_str).collect();
-    format!(
-        "Kihagyott képek ({}): {}",
-        kihagyott.len(),
-        mintak.join(", ")
-    )
 }
 
 fn frissit_egyeni_elonezet(app: &AppWindow, k: &Kozos) {
@@ -659,43 +658,16 @@ fn frissit_egyeni_elonezet(app: &AppWindow, k: &Kozos) {
     frissit_kivalasztott_tulajdonsagokat(app, k);
     let kep = k.munkamenet.borrow().elonezetek.get(&aktiv_id).cloned();
     k.munkamenet.borrow_mut().elonezet_betoltve = Some(aktiv_id);
-    if let Some((sz, m, rgb)) = kep {
-        f.set_egyeni_elonezet(Image::from_rgb8(
-            SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(&rgb, sz, m),
-        ));
-        return;
-    }
-    f.set_egyeni_elonezet(Image::default());
-}
-
-fn megjelenito_nev_es_leiras(sablon: &SablonInfo) -> (&str, &str) {
-    match sablon.id.as_str() {
-        "szurke" => (
-            "1. sablon, 2 oldalas, szürke háttér",
-            "Indexképoldal a teljes nagyságú képoldalhoz kapcsolva.",
-        ),
-        "fekete" => (
-            "2. sablon, 2 oldalas, fekete háttér",
-            "Indexképoldal a teljes nagyságú képoldalhoz kapcsolva.",
-        ),
-        "feher" => (
-            "3. sablon, 2 oldalas, fehér háttér",
-            "Indexképoldal a teljes nagyságú képoldalhoz kapcsolva.",
-        ),
-        "szurke-keret" => (
-            "4. sablon, 1 oldalas, szürke háttér",
-            "Görgethető indexképek baloldalt, teljes méretű kép jobboldalt",
-        ),
-        "fekete-keret" => (
-            "5. sablon, 1 oldalas, fekete háttér",
-            "Görgethető indexképek baloldalt, teljes méretű kép jobboldalt",
-        ),
-        "feher-keret" => (
-            "6. sablon, 1 oldalas, fehér háttér",
-            "Görgethető indexképek baloldalt, teljes méretű kép jobboldalt",
-        ),
-        "xml" => ("XML-kód", "Nyers XML-formázott szöveg további fordításhoz."),
-        _ => (&sablon.nev, &sablon.leiras),
+    match kep {
+        Some(ElonezetAdat::Rgb(sz, m, rgb)) => {
+            f.set_egyeni_elonezet(Image::from_rgb8(
+                SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(&rgb, sz, m),
+            ));
+        }
+        Some(ElonezetAdat::Svg(bajtok)) => {
+            f.set_egyeni_elonezet(Image::load_from_svg_data(&bajtok).unwrap_or_default());
+        }
+        None => f.set_egyeni_elonezet(Image::default()),
     }
 }
 
@@ -705,7 +677,7 @@ fn sablon_modelleket_frissit(app: &AppWindow, sablonok: Vec<SablonInfo>, k: &Koz
         .into_iter()
         .map(|i| {
             let s = &sablonok[i];
-            let (megj, leiras) = megjelenito_nev_es_leiras(s);
+            let (megj, leiras) = hatter::megjelenito_nev_es_leiras(s);
             WebExportSablonElem {
                 id: s.id.clone().into(),
                 megjelenito_nev: megj.into(),
@@ -717,7 +689,7 @@ fn sablon_modelleket_frissit(app: &AppWindow, sablonok: Vec<SablonInfo>, k: &Koz
     let ftp_elemek: Vec<WebExportSablonElem> = sablonok
         .iter()
         .map(|s| {
-            let (megj, _) = megjelenito_nev_es_leiras(s);
+            let (megj, _) = hatter::megjelenito_nev_es_leiras(s);
             WebExportSablonElem {
                 id: s.id.clone().into(),
                 megjelenito_nev: megj.into(),
@@ -765,7 +737,7 @@ fn frissit_kivalasztott_tulajdonsagokat(app: &AppWindow, k: &Kozos) {
         .enumerate()
         .find(|(_, s)| s.id == sablon_id)
     {
-        let (_, html_leiras) = megjelenito_nev_es_leiras(s);
+        let (_, html_leiras) = hatter::megjelenito_nev_es_leiras(s);
         f.set_aktualis_html_leiras(html_leiras.into());
         f.set_aktualis_ftp_nev(s.nev.clone().into());
         f.set_aktualis_ftp_leiras(s.leiras.clone().into());

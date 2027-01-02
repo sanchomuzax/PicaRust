@@ -14,6 +14,8 @@ use crate::mappalista_nezet::TaroltErtek;
 
 #[path = "webexport_ftp_kliens.rs"]
 mod kliens;
+#[cfg(test)]
+pub(crate) use kliens::stream_masolas;
 pub(crate) use kliens::FtpFeltolto;
 
 /// Az FTP-fiókok leíróinak INI-kulcsa (`beallitasok.ini`).
@@ -527,7 +529,6 @@ impl<'a> FtpFiokTar<'a> {
     }
 
     pub(crate) fn torol(&self, azonosito: &str) -> Result<(), String> {
-        self.titok.jelszo_torol(KULCSTAR_SZOLGALTATAS, azonosito)?;
         let uj_lista: Vec<FtpFiok> = self
             .listaz()
             .into_iter()
@@ -538,6 +539,6 @@ impl<'a> FtpFiokTar<'a> {
         if self.kivalasztott_azonosito() == azonosito {
             self.beallitas.ir(KULCS_KIVALASZTOTT_FTP, None)?;
         }
-        Ok(())
+        self.titok.jelszo_torol(KULCSTAR_SZOLGALTATAS, azonosito)
     }
 }

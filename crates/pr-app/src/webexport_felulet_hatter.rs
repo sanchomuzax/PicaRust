@@ -26,12 +26,9 @@ use crate::webexport_sablonok::{osszes_sablon, SablonInfo};
 use crate::webexport_vedelem::{vedetten, Atmeneti};
 use crate::{AppWindow, WebExportAllapot};
 
-#[path = "webexport_svg.rs"]
-mod svg;
-
 use super::{
-    ForrasPillanatkep, HatterUzenet, Kozos, TitokForras, KULCS_CELMAPPA, KULCS_FILM_TELJES,
-    KULCS_MERET, KULCS_SABLON_ID,
+    ElonezetAdat, ForrasPillanatkep, HatterUzenet, Kozos, TitokForras, KULCS_CELMAPPA,
+    KULCS_FILM_TELJES, KULCS_MERET, KULCS_SABLON_ID,
 };
 
 pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> ForrasPillanatkep {
@@ -211,13 +208,12 @@ pub(super) fn indulo_betoltes_indit(k: &Rc<Kozos>, generacio: u64, mappa_nev: St
                         if let Ok(img) = image::open(ut) {
                             let rgb = img.into_rgb8();
                             let (sz, m) = rgb.dimensions();
-                            egyeni_elonezetek.insert(s.id.clone(), (sz, m, rgb.into_raw()));
+                            egyeni_elonezetek
+                                .insert(s.id.clone(), ElonezetAdat::Rgb(sz, m, rgb.into_raw()));
                         }
                     } else if kiterj.eq_ignore_ascii_case("svg") {
                         if let Ok(bajtok) = std::fs::read(ut) {
-                            if let Some(rgb) = svg::svg_raszterizalas(&bajtok) {
-                                egyeni_elonezetek.insert(s.id.clone(), rgb);
-                            }
+                            egyeni_elonezetek.insert(s.id.clone(), ElonezetAdat::Svg(bajtok));
                         }
                     }
                 }
@@ -674,4 +670,47 @@ pub(super) fn ftp_torles_indit(app: &AppWindow, k: &Rc<Kozos>) {
             hiba,
         });
     });
+}
+
+pub(super) fn kihagyott_szoveg(kihagyott: &[String]) -> String {
+    if kihagyott.is_empty() {
+        return String::new();
+    }
+    let mintak: Vec<&str> = kihagyott.iter().take(3).map(String::as_str).collect();
+    format!(
+        "Kihagyott képek ({}): {}",
+        kihagyott.len(),
+        mintak.join(", ")
+    )
+}
+
+pub(super) fn megjelenito_nev_es_leiras(sablon: &SablonInfo) -> (&str, &str) {
+    match sablon.id.as_str() {
+        "szurke" => (
+            "1. sablon, 2 oldalas, szürke háttér",
+            "Indexképoldal a teljes nagyságú képoldalhoz kapcsolva.",
+        ),
+        "fekete" => (
+            "2. sablon, 2 oldalas, fekete háttér",
+            "Indexképoldal a teljes nagyságú képoldalhoz kapcsolva.",
+        ),
+        "feher" => (
+            "3. sablon, 2 oldalas, fehér háttér",
+            "Indexképoldal a teljes nagyságú képoldalhoz kapcsolva.",
+        ),
+        "szurke-keret" => (
+            "4. sablon, 1 oldalas, szürke háttér",
+            "Görgethető indexképek baloldalt, teljes méretű kép jobboldalt",
+        ),
+        "fekete-keret" => (
+            "5. sablon, 1 oldalas, fekete háttér",
+            "Görgethető indexképek baloldalt, teljes méretű kép jobboldalt",
+        ),
+        "feher-keret" => (
+            "6. sablon, 1 oldalas, fehér háttér",
+            "Görgethető indexképek baloldalt, teljes méretű kép jobboldalt",
+        ),
+        "xml" => ("XML-kód", "Nyers XML-formázott szöveg további fordításhoz."),
+        _ => (&sablon.nev, &sablon.leiras),
+    }
 }

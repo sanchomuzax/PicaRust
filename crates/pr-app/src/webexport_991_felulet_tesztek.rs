@@ -14,6 +14,9 @@ use crate::oldalsav::Valtas;
 use crate::ures_allapot::tesztek::{vagolap_ir, vagolap_olvas};
 use crate::{MenuAllapot, MenuTetel};
 
+#[path = "webexport_991_javitas_tesztek.rs"]
+mod javitas;
+
 #[derive(Default)]
 struct TorlesHibasTitok(Arc<KozosMemoriaTitok>);
 
@@ -261,7 +264,7 @@ fn ftp_fiok_torlese_jelszohibanal_jelzi_a_hibat_991() -> Result<(), String> {
             .get_ftp_fiok_hiba()
             .is_empty()
     })?;
-    assert_eq!(f.get_ftp_fiokok().row_count(), 1);
+    assert_eq!(f.get_ftp_fiokok().row_count(), 0);
     Ok(())
 }
 
@@ -292,6 +295,7 @@ fn album_helyi_menu_export_kiszuri_a_zart_gyujtemeny_tagjat_991() -> Result<(), 
         Vec::new(),
         None,
     );
+    app.set_albumok(slint::ModelRc::from(Rc::clone(&oldalsav.albumok.lista)));
     oldalsav.modell.frissit_adatok(vec![
         MappaRendezesiSor {
             nev: "egy".to_owned(),
@@ -366,6 +370,19 @@ fn album_helyi_menu_export_kiszuri_a_zart_gyujtemeny_tagjat_991() -> Result<(), 
 
     let allapot_rc = Rc::new(RefCell::new(allapot));
     let oldalsav_rc = Rc::new(RefCell::new(oldalsav));
+    crate::menusor_felulet::bekot_kilepessel(&app, || {});
+    crate::helyimenu_felulet::bekot(&app);
+    let rajzoltak: Rc<RefCell<Vec<(String, f32, f32)>>> = Rc::default();
+    let jegyzet = Rc::clone(&rajzoltak);
+    app.global::<MenuAllapot>().on_megjelent(
+        move |_, _, felirat: slint::SharedString, _, x, y, sz, m| {
+            jegyzet
+                .borrow_mut()
+                .push((felirat.into(), x + sz / 2.0, y + m / 2.0));
+        },
+    );
+    app.global::<MenuAllapot>().set_jelentsen(true);
+
     let vez = bekot(
         &app,
         allapot_rc,
@@ -377,16 +394,48 @@ fn album_helyi_menu_export_kiszuri_a_zart_gyujtemeny_tagjat_991() -> Result<(), 
         },
     );
 
-    app.global::<HelyiMenuAllapot>()
-        .set_album_token("alb1".into());
-    album_vegrehajt(&app, AlbumMuvelet::ExportAsHtml);
+    let _ = rajz(&ablak);
+    let album_idx = (0..app.get_albumok().row_count())
+        .find(|&i| {
+            app.get_albumok()
+                .row_data(i)
+                .is_some_and(|e| e.token == "alb1")
+        })
+        .ok_or("hiányzó alb1 sor")?;
+    let album_y =
+        29.0 + 35.0 + 22.0 + app.get_albumsorok_kezdete() + 22.0 * (album_idx as f32) + 11.0;
+    rajzoltak.borrow_mut().clear();
+    let pos = LogicalPosition::new(60.0, album_y);
+    ablak.dispatch_event(WindowEvent::PointerMoved { position: pos });
+    ablak.dispatch_event(WindowEvent::PointerPressed {
+        position: pos,
+        button: PointerEventButton::Right,
+    });
+    ablak.dispatch_event(WindowEvent::PointerReleased {
+        position: pos,
+        button: PointerEventButton::Right,
+    });
+    let _ = rajz(&ablak);
+    let (_, ex, ey) = rajzoltak
+        .borrow()
+        .iter()
+        .find(|(nev, _, _)| nev == "Exportálás HTML-oldalként...")
+        .cloned()
+        .ok_or("hiányzó album helyi menü Exportálás HTML-oldalként...")?;
+    kattint(&ablak, ex, ey);
+
     varj_feltetelre(&app, &ablak, &vez, |a| {
         a.global::<WebExportAllapot>().get_nyitva()
     })?;
     let cel = tmp.path().join("kimenet-album");
     let f = app.global::<WebExportAllapot>();
     f.set_celmappa(cel.to_string_lossy().into_owned().into());
-    f.invoke_export_kerve();
+    let _ = rajz(&ablak);
+    kattint(
+        &ablak,
+        f.get_lap_x() + f.get_lap_szel() - 156.0 + 39.0,
+        f.get_lap_y() + f.get_lap_mag() - 41.0 + 14.0,
+    );
     varj_feltetelre(&app, &ablak, &vez, |a| {
         let f = a.global::<WebExportAllapot>();
         !f.get_futasban() && !(f.get_kesz_mappa().is_empty() && f.get_hiba_uzenet().is_empty())
