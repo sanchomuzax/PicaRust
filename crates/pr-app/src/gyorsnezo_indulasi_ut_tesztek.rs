@@ -102,6 +102,30 @@ fn a_gyorsnezo_indulasakor_nem_villan_fel_a_konyvtar() -> Result<(), String> {
 }
 
 #[test]
+fn a_kikapcsolt_teljes_kepernyos_indulas_ablakban_nyitja_a_gyorsnezot() -> Result<(), String> {
+    a_programban(
+        |picasa| {
+            std::fs::write(
+                picasa.gyorstar.join(crate::beallitas_tar::BEALLITAS_FAJL),
+                "ViewerFullscreenStartup=0\n",
+            )
+            .map_err(|h| h.to_string())?;
+            beallitas(picasa)
+        },
+        |app, _, _| {
+            assert!(
+                !app.window().is_fullscreen(),
+                "a kikapcsolt beállítás ellenére teljes képernyőn indult"
+            );
+            assert!(app.global::<GyorsNezoAllapot>().get_aktiv());
+            varj("a kép megnyílása", || app.get_nezo_nyitva())?;
+            assert!(!app.window().is_fullscreen());
+            Ok(())
+        },
+    )
+}
+
+#[test]
 fn az_atvetel_ajanlata_csak_a_konyvtarba_lepes_utan_jon() -> Result<(), String> {
     a_programban(beallitas, |app, _, picasa| {
         let gyorskep = app.global::<GyorsNezoAllapot>();

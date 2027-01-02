@@ -20,7 +20,7 @@ use std::time::Duration;
 pub(crate) mod jelek;
 #[path = "csoportos_sor_kapu.rs"]
 pub(crate) mod sor_kapu;
-use jelek::Csillagozas;
+use jelek::{alkalmaz, Csillagozas};
 const VIDEO_SZOVEG: &str = "Néhány képet nem sikerült módosítani a fájltípusa miatt. \
     Megjegyzendő, hogy mozgóképekre nem lehet effektusokat alkalmazni.";
 const FORGATAS_SZOVEG: &str = "Egy vagy több képet nem lehetett elforgatni a fájltípus miatt.";
@@ -39,7 +39,6 @@ const PANEL_NEV_HELY: f32 = 230.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CsoportosParancs {
     Effekt(&'static str),
-    /// A Ctrl+Shift+B és a Ctrl+Shift+E effektje, nézőben fülváltás nélkül (#944).
     BillentyuEffekt(&'static str),
     Forgatas(i32),
     Szoveg(bool),
@@ -61,10 +60,10 @@ const TETELEK: &[(&str, CsoportosParancs)] = &[
     ("menuBatchWarmify", Effekt("warm")),
     ("menuBatchFilmGrain", Effekt("grain2")),
     ("menuBatchBlackWhite", Effekt("bw")),
+    ("menuBatchAutoRedeye", Effekt("redeye")),
     ("menuPictureShowText", Szoveg(true)),
     ("menuPictureHideText", Szoveg(false)),
     ("menuEditUndoBatchEdit", Visszavonas),
-    // billentyűről és helyi menüből jönnek (`jelek`), menüsorbeli tételük nincs
     ("jelFeketeFeher", BillentyuEffekt("bw")),
     ("jelJavitas", BillentyuEffekt("enhance")),
     ("contextMenuUndoAllEdits", Effekt(OSSZES_KONYVTAR)),
@@ -92,7 +91,6 @@ pub(crate) fn parancs(azonosito: &str) -> Option<CsoportosParancs> {
         .find(|(a, _)| *a == azonosito)
         .map(|(_, p)| *p)
 }
-/// Egy kép előző értékei a visszavonáshoz; csak az effekt vonható vissza.
 use sor_kapu::Korabbi;
 const KULCSOK: [&str; 2] = ["filters", "crop"];
 fn korabbi(regi: &IniDocument, ut: &Path, kulcsok: &[&'static str]) -> Korabbi {
@@ -148,7 +146,6 @@ pub(super) struct Kesz {
     pub(super) utak: Vec<PathBuf>,
     pub(super) figyelmeztetes: Option<&'static str>,
     pub(super) hiba: Option<String>,
-    /// A forgatás új lépésszáma képenként, a néző frissítéséhez.
     pub(super) forgatasok: HashMap<PathBuf, i32>,
     /// A csillag új állapota képenként, a rács azonnali frissítéséhez.
     pub(super) csillagok: HashMap<PathBuf, bool>,
@@ -249,21 +246,6 @@ fn koteg(
         forgatasok: HashMap::new(),
         csillagok: HashMap::new(),
     }
-}
-fn alkalmaz(utak: &[PathBuf], effekt: &str, jel: &AtomicBool, haladas: &Haladas<'_>) -> Kesz {
-    koteg(
-        utak,
-        true,
-        Some(VIDEO_SZOVEG),
-        true,
-        (jel, haladas),
-        &|regi, uj, ut| {
-            let regi_lanc = regi.section(&nev(ut)).and_then(|s| s.get("filters"));
-            let lanc = lanc_bovitese(regi_lanc.unwrap_or_default(), effekt)?;
-            let uj = uj.ertek_beallitva(&nev(ut), "filters", &lanc)?;
-            Ok((uj, true, Some(korabbi(regi, ut, &KULCSOK))))
-        },
-    )
 }
 // A forgatás megőrző szabálya: nulla lépésnél a meglévő sor marad.
 fn forgatas_mutacio(
@@ -382,40 +364,39 @@ fn tajekoztatas(app: &AppWindow, uzenet: &str) {
 type Keres = (CsoportosParancs, Vec<PathBuf>, Vec<Korabbi>, bool, bool);
 struct Futo {
     szal: JoinHandle<()>,
-    effekt: bool,
 }
-/// Bezáráskor a forgatás, a szöveg és a visszavonás minden mappára lefut; az effekt megszakad.
+/// Bezáráskor minden futó és sorban álló köteg befejeződik; megszakítás csak a panel Mégse gombja tud.
 pub(crate) struct Orzo {
     az: u64,
     _idozito: Timer,
-    megszakitva: Arc<AtomicBool>,
-    futo: Rc<RefCell<Option<Futo>>>,
-    sor: Rc<RefCell<VecDeque<Keres>>>,
     figyelok: sor_kapu::Figyelok,
-    gyorstar: PathBuf,
+}
+type FutoTar = Rc<RefCell<Option<Futo>>>;
+type SorTar = Rc<RefCell<VecDeque<Keres>>>;
+type Bevaras = (FutoTar, SorTar, sor_kapu::Figyelok, PathBuf);
+thread_local! {
+    static BEVARAS: RefCell<Option<Bevaras>> = const { RefCell::new(None) };
+}
+pub(in crate::felulet) fn kilepeskor_bevaras() {
+    let Some((futo, sor, figyelok, gyorstar)) = BEVARAS.with(|b| b.borrow_mut().take()) else {
+        return;
+    };
+    if let Some(futo) = futo.borrow_mut().take() {
+        if futo.szal.join().is_err() {
+            crate::naplo("a csoportos szerkesztés szála elszállt");
+        }
+    }
+    for keres in sor.borrow_mut().drain(..).collect::<Vec<Keres>>() {
+        let (ki, _) = mpsc::channel();
+        if let Some(hiba) = futtat(munka(keres, &gyorstar, Arc::default(), ki)).hiba {
+            crate::naplo(&format!("csoportos szerkesztés kilépéskor: {hiba}"));
+        }
+    }
+    sor_kapu::leptet(&figyelok, usize::MAX);
 }
 impl Drop for Orzo {
     fn drop(&mut self) {
-        // időkorlát nincs: a visszavonás lépése csak a memóriában él, ami félbemarad, elvész
-        if let Some(futo) = self.futo.borrow_mut().take() {
-            if futo.effekt {
-                self.megszakitva.store(true, Ordering::Relaxed);
-            }
-            if futo.szal.join().is_err() {
-                crate::naplo("a csoportos szerkesztés szála elszállt");
-            }
-        }
-        let varakozok: Vec<Keres> = self.sor.borrow_mut().drain(..).collect();
-        for keres in varakozok {
-            if matches!(keres.0, Effekt(_) | BillentyuEffekt(_)) {
-                continue;
-            }
-            let (ki, _) = mpsc::channel();
-            let kesz = futtat(munka(keres, &self.gyorstar, Arc::default(), ki));
-            if let Some(hiba) = kesz.hiba {
-                crate::naplo(&format!("csoportos szerkesztés kilépéskor: {hiba}"));
-            }
-        }
+        kilepeskor_bevaras();
         sor_kapu::felold(self.az, &self.figyelok);
     }
 }
@@ -533,10 +514,7 @@ fn indit(
             ));
         });
     match szal {
-        Ok(szal) => Some(Futo {
-            szal,
-            effekt: matches!(parancs, Effekt(_) | BillentyuEffekt(_)),
-        }),
+        Ok(szal) => Some(Futo { szal }),
         Err(hiba) => {
             app.global::<CsoportosSzerkesztesAllapot>().set_aktiv(false);
             tajekoztatas(app, &hiba.to_string());
@@ -561,6 +539,19 @@ pub(in crate::felulet) fn csillagozas_sorbol(mod_ertek: Csillagozas, utak: Vec<P
     csoportos_sorbol(Csillag(mod_ertek), utak, hibasav)
 }
 
+pub(in crate::felulet) fn kilepeskor_futtat(
+    parancs: CsoportosParancs,
+    utak: Vec<PathBuf>,
+    gyorstar: &Path,
+) -> Option<String> {
+    let korabbi = match parancs {
+        Visszavonas if !sor_kapu::fuggo_effekt() => sor_kapu::visszavonas_atvesz(),
+        _ => Vec::new(),
+    };
+    let (ki, _) = mpsc::channel();
+    let keres = (parancs, utak, korabbi, false, false);
+    futtat(munka(keres, gyorstar, Arc::default(), ki)).hiba
+}
 pub(in crate::felulet) fn jelzes_ha_kesz(ki: Sender<()>) {
     sor_kapu::jelzes_ha_kesz(ki);
 }
@@ -683,16 +674,21 @@ pub(crate) fn bekot(
                 Visszavonas => {}
                 Effekt(effekt) | BillentyuEffekt(effekt) if app.get_nezo_nyitva() => {
                     if !app.global::<crate::AthelyezesAllapot>().get_mappa_mozog() {
-                        // a billentyű fület nem vált, a menüpont igen
-                        return if matches!(parancs, BillentyuEffekt(_)) {
-                            jelek::nezoben_billentyuvel(&app, effekt)
-                        } else {
-                            jelek::nezoben(&app, effekt)
-                        };
+                        // a billentyű fület nem vált, a menüpont igen; a vörösszem kapcsolását a
+                        // köteg útja kapcsolja, ezért az alábbi sorba állítás folytatódik
+                        if matches!(parancs, BillentyuEffekt(_)) {
+                            jelek::nezoben_billentyuvel(&app, effekt);
+                            return;
+                        }
+                        if jelek::nezoben(&app, effekt) {
+                            return;
+                        }
+                        utak = jelek::celkepek(&app, &allapot_keres, &azonosito);
+                    } else {
+                        let cel = jelek::celkepek(&app, &allapot_keres, &azonosito);
+                        jelek::nezo_effekt_sorba(&app, effekt, cel, &felulet_ki_keres);
+                        return;
                     }
-                    let cel = jelek::celkepek(&app, &allapot_keres, &azonosito);
-                    jelek::nezo_effekt_sorba(&app, effekt, cel, &felulet_ki_keres);
-                    return;
                 }
                 _ => utak = jelek::celkepek(&app, &allapot_keres, &azonosito),
             }
@@ -780,14 +776,11 @@ pub(crate) fn bekot(
         kovetkezo();
     });
     let (sor, gyorstar) = kilepeskor;
+    BEVARAS.with(|b| *b.borrow_mut() = Some((szal, sor, Rc::clone(&figyelok), gyorstar)));
     Orzo {
         az,
         _idozito: idozito,
-        megszakitva,
-        futo: szal,
-        sor,
         figyelok,
-        gyorstar,
     }
 }
 #[cfg(test)]

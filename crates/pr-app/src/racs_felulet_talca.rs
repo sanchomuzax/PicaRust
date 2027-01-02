@@ -100,6 +100,11 @@ impl Kezelo {
             TalcaEsemeny::Level => self.level_kerve(app),
             TalcaEsemeny::LevelValasz(igen) => self.level_valasz(app, igen),
             TalcaEsemeny::LevelKesz(eredmeny) => self.level_kesz(app, eredmeny),
+            TalcaEsemeny::LevelElkeszult => self.level_elkeszult(app),
+            TalcaEsemeny::LevelValasztoNyit(mellekletek, nev) => {
+                self.level_valaszto_nyit(app, mellekletek, nev);
+            }
+            TalcaEsemeny::LevelValaszto(kuldes) => self.level_valaszto_valasz(app, kuldes),
         }
     }
 
@@ -302,7 +307,7 @@ impl Kezelo {
                 .and_then(|adat| adat.felveteli_ido.clone())
         });
         let datum = crate::athelyezes::uj_mappa::album_kezdo_datum(felvetel.as_deref());
-        let (_, _, cel) = self.uj_mappaba_rogzites(app);
+        let (_, _, cel, _) = self.uj_mappaba_rogzites(app);
         (kepek, datum, cel)
     }
 
@@ -311,7 +316,7 @@ impl Kezelo {
         if kepek.is_empty() {
             return;
         }
-        self.uj_mappaba_utak(app, true, Vec::new(), None, cel);
+        self.uj_mappaba_utak(app, true, Vec::new(), None, cel, None);
         self.athelyezes.uj_album_kepei(kepek);
         self.athelyezes.uj_album_datum(app, &datum);
     }

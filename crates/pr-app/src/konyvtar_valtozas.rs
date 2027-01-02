@@ -261,7 +261,9 @@ impl Kezelo {
                         || (id + 1..a.fotok.len()).all(|kov| a.foto_helye(kov).is_none()),
                         |hely| hely + 1 >= a.lathato_db(),
                     );
-                    utana_nincs
+                    // a gyorsnéző megadott sorrendjében a rács vége után is lehet utód
+                    a.gyorsnezo_marad_kep(&torolt)
+                        .map_or(utana_nincs, |marad| !marad)
                         && a.fotok
                             .get(id)
                             .is_some_and(|f| torolt.contains(f.ut.as_path()))
@@ -465,6 +467,7 @@ impl Kezelo {
         if oldalsav.modell.elerhetetlen_betoltese(mappak) {
             oldalsav.szinkronizal(app);
         }
+        oldalsav.elerhetetlen_meres(app);
     }
 
     /// Új albumlista a háttérből; az induló lista hozza a mappafigyelőnek szánt forrást is.
@@ -723,6 +726,7 @@ impl Kezelo {
         }
         if app.get_nezo_nyitva() {
             super::nezo_felulet::filmszalag_frissites(app, &self.allapot);
+            crate::gyorsnezo_932::lapozogombok_frissit(app, &self.allapot);
         }
     }
 

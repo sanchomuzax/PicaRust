@@ -30,12 +30,32 @@ env:
   ORT_VERZIO: "1.22.0"
   ORT_LINUX_SHA256: "8344d55f93d5bc5021ce342db50f62079daf39aaafb5d311a451846228be49b3"
   ORT_WINDOWS_SHA256: "174c616efc0271194488642a72f1a514e01487da4dfe84c49296d66e40ebe0da"
+  # A próbakészlet három része: a második az első szűrőit hagyja ki, ezért együtt teljesek. A
+  # windowsos lábon a mátrix ugyanezeket sorolja fel (ott az `env` még nem olvasható).
+  PROBA_NEZO_ES_RACS: "felulet::nezo_felulet:: felulet::athelyezes_felulet:: felulet::racs_tesztek::"
+  PROBA_TOBBI_FELULET: "felulet:: --skip felulet::nezo_felulet:: --skip felulet::athelyezes_felulet:: --skip felulet::racs_tesztek::"
+  PROBA_TOBBI: "--skip felulet::"
 
 jobs:
   teszt:
     name: teszt (ubuntu-latest)
     runs-on: ubuntu-latest
+    env:
+      # A teljes hibakereső adat nélkül a `pr-app` fordítása kevesebb memóriát és lemezt kér; a
+      # hibák helye (fájl és sor) megmarad (#1304).
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
+      # A gép a fordítás közben elfogyó memória miatt leállhat (#1304). A napló mutatja, mennyi volt.
+      - name: Cserehely
+        run: |
+          set -euo pipefail
+          sudo fallocate -l 8G /csere
+          sudo chmod 600 /csere
+          sudo mkswap /csere
+          sudo swapon /csere
+          free -m
+          df -h /
+
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -43,13 +63,13 @@ jobs:
 
       - name: Rust eszközlánc
         run: |
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt,llvm-tools-preview
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt
           rustc --version
 
       - name: Külső eszközök (rögzített verzió)
         uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny@0.22.1,cargo-llvm-cov@0.9.2
+          tool: cargo-deny@0.22.1
 
       - name: Cargo-gyorsítótár
         uses: actions/cache@v6
@@ -77,8 +97,26 @@ jobs:
           tar -xzf "$RUNNER_TEMP/ort.tgz" -C "$RUNNER_TEMP"
           echo "ORT_DYLIB_PATH=$RUNNER_TEMP/${nev}/lib/libonnxruntime.so" >> "$GITHUB_ENV"
 
+      # Három külön folyamatban, a windowsos lábéval azonos részekben (#1186): egyetlen folyamatban a
+      # több ezer próba háttérszálai elfogyasztották a gép szálkeretét ("failed to spawn thread",
+      # #1304). A három rész együtt a teljes készlet; egy bukó rész után a többi is lefut.
       - name: Tesztek
-        run: cargo test --workspace --locked --no-fail-fast
+        run: |
+          set -uo pipefail
+          echo "szálkeret: ulimit=$(ulimit -u), threads-max=$(cat /proc/sys/kernel/threads-max), max_map_count=$(cat /proc/sys/vm/max_map_count)"
+          hiba=0
+          for resz in "$PROBA_NEZO_ES_RACS" "$PROBA_TOBBI_FELULET" "$PROBA_TOBBI"; do
+            read -ra szuro <<<"$resz"
+            cargo test --workspace --locked --no-fail-fast -- "${szuro[@]}" || hiba=1
+          done
+          exit "$hiba"
+
+      # bukott próbák után is kell: a lemez és a cserehely fogyása látszik, a memória csúcsa nem (#1304)
+      - name: Memória és lemez a próbák után
+        if: always()
+        run: |
+          free -m
+          df -h /
 
       - name: A felület nélküli csomagok nem függnek a felülettől
         run: |
@@ -104,18 +142,6 @@ jobs:
           echo "${GITLEAKS_SHA256}  $mappa/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf "$mappa/gitleaks.tar.gz" -C "$mappa" gitleaks
           "$mappa/gitleaks" git --redact --no-banner --verbose .
-
-      # A teljes próbakészletet futtatja újra (17 perc), és semmit nem állít meg: PR-en kimarad (#835).
-      - name: Lefedettség (csak mér, küszöb nélkül)
-        if: github.event_name != 'pull_request'
-        run: |
-          cargo llvm-cov --workspace --locked --summary-only | tee lefedettseg.txt
-          {
-            echo "### Lefedettség (küszöb a 2. mérföldkőtől)"
-            echo '```'
-            tail -n 5 lefedettseg.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
 
   # A `felulet::` nevű próbák két, mért időben közel egyforma része, és minden egyéb: a második rész
   # az első szűrőit hagyja ki, ezért a három együtt a teljes készlet (#1186).

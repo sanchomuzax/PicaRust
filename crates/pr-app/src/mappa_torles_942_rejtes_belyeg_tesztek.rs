@@ -3,7 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use slint::{ComponentHandle, Model};
+use slint::platform::PointerEventButton;
+use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::kep::{fejlec_menu, megjelenito_tetel_merese};
 use super::{hibaszoveg, keptar, uj_munkamenetben, Eredmeny942, Proba};
@@ -12,6 +13,21 @@ use crate::felulet::oldalsav_felulet::gyujtemenyek::iro::{Besorolva, Utana};
 use crate::felulet::oldalsav_felulet::gyujtemenyek::GyujtemenyEsemeny;
 use crate::felulet_generalt::HibasavAllapot;
 use crate::{GyujtemenyAllapot, MenuAllapot};
+
+fn album_pont(proba: &Proba, token: &str) -> Result<(f32, f32), String> {
+    let albumok = proba.app.get_hasab_albumok();
+    let index = (0..albumok.row_count())
+        .find(|&index| {
+            albumok
+                .row_data(index)
+                .is_some_and(|elem| elem.token == token)
+        })
+        .ok_or_else(|| format!("nincs albumsor: {token}"))?;
+    let index = u16::try_from(index).map_or(0.0, f32::from);
+    let felso = proba.app.global::<MenuAllapot>().get_magassag() + 35.0;
+    let y = felso + 22.0 + proba.app.get_albumsorok_kezdete() + index * 22.0 + 11.0;
+    Ok((proba.app.get_oldalsav_szelesseg() / 2.0, y))
+}
 
 #[test]
 fn mappa_torles_942_elrejtes_es_megjelenites_a_mappa_fomenubol() -> Eredmeny942 {
@@ -311,7 +327,7 @@ fn mappa_torles_942_olvashatatlan_mappa_frissitese_megtartja_a_kepet_es_belyeget
     proba.var("a kép bélyege elkészült", |_| belyeg.is_file())?;
     proba.kezelo.figyelo_olvasas.figyelo_leallit();
     let masik = kuka.0.join("atmeneti");
-    std::fs::rename(&mappa, &masik).map_err(hibaszoveg)?;
+    crate::lomtar::atnevez_kivarva(&mappa, &masik).map_err(hibaszoveg)?;
     std::os::unix::fs::symlink(&mappa, &mappa).map_err(hibaszoveg)?;
     std::fs::write(&belyeg, b"olvasatlan-mappa-belyeg").map_err(hibaszoveg)?;
     let ujraolvasas_elott = super::super::mappamuvelet::teszt_mappa_ujraolvasas_db(&mappa);
@@ -374,9 +390,21 @@ fn mappa_torles_942_a_fomenu_frissites_a_tobbi_mappa_belyegkepet_megtartja() -> 
         } else {
             proba.helyi_menubol("2025-tel", "folderMenuRefreshThumbnails")?;
         }
-        proba.var("a megnyitott mappa bélyegképe újrakészül", |_| {
-            std::fs::read(&sajat).is_ok_and(|bajtok| image::load_from_memory(&bajtok).is_ok())
-        })?;
+        if fomenu {
+            assert_eq!(
+                std::fs::read(&sajat).map_err(hibaszoveg)?,
+                b"szemet",
+                "a főmenü frissítése megtartja a megnyitott mappa bélyegét"
+            );
+        } else {
+            proba.var(
+                "a helyi frissítés újrakészítette a megnyitott bélyeget",
+                |_| {
+                    std::fs::read(&sajat)
+                        .is_ok_and(|bajtok| image::load_from_memory(&bajtok).is_ok())
+                },
+            )?;
+        }
         assert!(
             std::fs::read(&masik).map_err(hibaszoveg)? == jel,
             "a másik mappa gyorstárazott bélyegképe megmaradt (főmenü: {fomenu})"
@@ -413,14 +441,17 @@ fn mappa_torles_942_az_indexkepek_frissitese_ujrakesziti_a_mappa_belyegkepet() -
         } else {
             proba.helyi_menubol("2025-tel", "folderMenuRefreshThumbnails")?;
         }
-        let leiras = if fomenu {
-            "a főmenü után a bélyegkép újrakészül"
+        if fomenu {
+            assert_eq!(
+                std::fs::read(&belyeg).map_err(hibaszoveg)?,
+                b"szemet",
+                "a főmenü frissítése megtartja a megnyitott mappa bélyegét"
+            );
         } else {
-            "a helyi menü után a bélyegkép újrakészül"
-        };
-        proba.var(leiras, |_| {
-            std::fs::read(&belyeg).is_ok_and(|bajtok| image::load_from_memory(&bajtok).is_ok())
-        })?;
+            proba.var("a helyi menü után a bélyegkép újrakészül", |_| {
+                std::fs::read(&belyeg).is_ok_and(|bajtok| image::load_from_memory(&bajtok).is_ok())
+            })?;
+        }
     }
     Ok(())
 }
@@ -625,5 +656,50 @@ fn a_korabban_kezdett_olvasas_nem_irja_felul_a_sajat_rejtest_1105() -> Eredmeny9
     })?;
     proba.figyelo_korok();
     assert_eq!(regi_olvasas(&mut proba)?, csak_nyar());
+    Ok(())
+}
+
+#[test]
+fn mappa_l5_a_valodi_albumvaltas_utan_a_rejtett_mappa_rejtve_marad_1083() -> Eredmeny942 {
+    let gyoker = keptar("1083-album-valtas", &["2025-tel", "2026-nyar"])?;
+    let ini = gyoker.0.join("2026-nyar").join(".picasa.ini");
+    std::fs::write(
+        &ini,
+        "[.album:alb-nyar]\nname=Nyár\ntoken=alb-nyar\n[kep.jpg]\nalbums=alb-nyar\n",
+    )
+    .map_err(hibaszoveg)?;
+    let gyorstar = TesztGyorstar::uj("1083-album-valtas-adat")?;
+    let kuka = TesztGyorstar::uj("1083-album-valtas-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.ablak.set_size(PhysicalSize::new(1000, 675));
+    proba.rajzol();
+    proba.var("a felhasználói album megjelenik", |p| {
+        (0..p.app.get_hasab_albumok().row_count()).any(|index| {
+            p.app
+                .get_hasab_albumok()
+                .row_data(index)
+                .is_some_and(|elem| elem.token == "alb-nyar")
+        })
+    })?;
+
+    proba.valaszd_a_mappat("2025-tel")?;
+    proba.fomenubol("menuFolderHide")?;
+    proba.var("az első mappa rejtett", |p| {
+        p.mappak() == ["2026-nyar"] && p.lathato() == 1
+    })?;
+
+    for magassag in [675, 680, 685] {
+        proba.ablak.set_size(PhysicalSize::new(1000, magassag));
+        proba.rajzol();
+        let pont = album_pont(&proba, "alb-nyar")?;
+        proba.kattint(pont, PointerEventButton::Left);
+        assert_eq!(proba.app.get_aktiv_album(), "alb-nyar");
+        assert_eq!(proba.lathato(), 1);
+
+        proba.valaszd_a_mappat("2026-nyar")?;
+        assert_eq!(proba.app.get_aktiv_album(), "");
+        assert_eq!(proba.mappak(), ["2026-nyar"]);
+        assert_eq!(proba.lathato(), 1);
+    }
     Ok(())
 }

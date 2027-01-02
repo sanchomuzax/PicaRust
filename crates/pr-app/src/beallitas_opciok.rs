@@ -2,6 +2,7 @@
 
 #[path = "beallitas_gyujtemenyek.rs"]
 pub(crate) mod gyujtemenyek;
+use crate::beallitas_ertekek::beallitas_fajltipusok as fajltipusok;
 
 /// A kezelőfelület átmeneti effektusainak kapcsolója (PicasaPy `view/uiTransitions`).
 pub(crate) const KULCS_EFFEKTEK: &str = "view/uiTransitions";
@@ -26,8 +27,11 @@ pub(crate) const KULCS_UTOLSO_BEALLITAS_FUL: &str = "options/lastUsedPage";
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct TaroltBeallitasOpciok {
     pub(crate) gyujtemenyek: gyujtemenyek::TaroltGyujtemenyek,
+    pub(crate) fajltipusok: fajltipusok::TaroltFajltipusok,
     pub(crate) ui_effektusok: Option<String>,
     pub(crate) segedjelolesek: Option<String>,
+    /// A Ctrl+Alt előnézet saját kapcsolója (#1015).
+    pub(crate) elonezet: Option<String>,
     pub(crate) masodpeldany_kizaras: Option<String>,
     pub(crate) gyorsitotar_torles: Option<String>,
     pub(crate) torles_megerosites_nelkul: Option<String>,
@@ -37,6 +41,7 @@ pub(crate) struct TaroltBeallitasOpciok {
     pub(crate) nyelv_varakozo: Option<String>,
     pub(crate) import_cel: Option<String>,
     pub(crate) utolso_beallitas_ful: Option<String>,
+    pub(crate) level: crate::level::beallitas::TaroltLevel,
 }
 
 /// Logikai beállítás értelmezése a tárolt szövegből (`true`/`false`/`1`/`0`), hibásnál alapértékkel.
@@ -61,6 +66,7 @@ pub(super) fn ertelmez_kulcs(opciok: &mut TaroltBeallitasOpciok, kulcs: &str, er
     match kulcs {
         KULCS_EFFEKTEK => opciok.ui_effektusok = Some(ertek.to_owned()),
         KULCS_SEGEDJELOLESEK => opciok.segedjelolesek = Some(ertek.to_owned()),
+        crate::racs_elonezet_felulet::KULCS_ELONEZET => opciok.elonezet = Some(ertek.to_owned()),
         crate::importalas_felulet_beallitas::KULCS_AUTO_KIZARAS => {
             opciok.masodpeldany_kizaras = Some(ertek.to_owned());
         }
@@ -76,7 +82,11 @@ pub(super) fn ertelmez_kulcs(opciok: &mut TaroltBeallitasOpciok, kulcs: &str, er
             opciok.import_cel = Some(ertek.to_owned());
         }
         KULCS_UTOLSO_BEALLITAS_FUL => opciok.utolso_beallitas_ful = Some(ertek.to_owned()),
-        _ => return gyujtemenyek::ertelmez_kulcs(&mut opciok.gyujtemenyek, kulcs, ertek),
+        _ => {
+            return opciok.level.ertelmez_kulcs(kulcs, ertek)
+                || fajltipusok::ertelmez_kulcs(&mut opciok.fajltipusok, kulcs, ertek)
+                || gyujtemenyek::ertelmez_kulcs(&mut opciok.gyujtemenyek, kulcs, ertek)
+        }
     }
     true
 }

@@ -409,6 +409,14 @@ fn a_beragadt_videodekodolo_mellett_a_belyegkepsor_tovabbhalad() -> Result<(), S
         "a videó eredménye nyolc másodpercnél később jött: {:?}",
         kezdete.elapsed()
     );
+    // Az időtúllépő videó a PicasaPy szerint sérült képként is jelentkezik (#1116).
+    let jelzes = be
+        .recv_timeout(Duration::from_secs(2))
+        .map_err(|hiba| format!("a sérült kép jelzése nem érkezett meg: {hiba}"))?;
+    match jelzes {
+        Eredmeny::Serult(crate::serult_kep::SerultUzenet::Talalat(ut)) if ut == video_ut => {}
+        _ => return Err("az időtúllépő videó nem jelzett sérült képet".to_string()),
+    }
     // A következő fotó bélyegképe is elkészül ugyanazon az egy szállal.
     let masodik = be
         .recv_timeout(Duration::from_secs(20))

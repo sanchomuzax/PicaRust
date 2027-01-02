@@ -2,6 +2,8 @@
 import { Keptalcadoboz, KeptalcaReteg, KeptalcaAllapot, Meretcsuszka, TalcaCsillagGomb, TalcaForgatasGomb } from "talca.slint";
 import { KeptalcaMuveletsor, KeptalcaMenuReteg } from "talca_muveletsor.slint";
 import { NezoNagyitasVezerlo } from "nezo_nagyitas_vezerlo.slint";
+import { RacsNagyitoAllapot } from "racs.slint";
+import { Eszkoztipp } from "eszkoztipp.slint";
 
 export component AppAllapotSav inherits Rectangle {
     in property <string> allapot;
@@ -19,6 +21,14 @@ export component AppAllapotSav inherits Rectangle {
     out property <length> nezo-nagyitas-x: max(root.width - 402px, root.osztopont);
     in-out property <bool> tovabbi-nyitva <=> talcaMuv.tovabbi-nyitva;
     callback cella-meret-valtozott(float);
+
+    function nagyito-kapcsolas() {
+        RacsNagyitoAllapot.aktiv = !RacsNagyitoAllapot.aktiv;
+        if (!RacsNagyitoAllapot.aktiv) {
+            RacsNagyitoAllapot.lathato = false; RacsNagyitoAllapot.mutatott-id = -1;
+            RacsNagyitoAllapot.kep-id = -1; RacsNagyitoAllapot.leallitva();
+        }
+    }
 
     background: #f8f8f8;
     // az osztópont: az ablakszélesség 0,365-szöröse, egész képpontra kerekítve
@@ -45,6 +55,34 @@ export component AppAllapotSav inherits Rectangle {
         width: parent.width;
         height: 14px;
         background: #568fb7;
+        clip: true;
+        // háttérmunka közben végig haladó fény sáv (PicasaPy `TrayInfoBar.qml` `busySweep`):
+        // legalább 80 képpont vagy a sáv ötöd része, 1800 ezredmásodperc alatt ér át, tétlenül nem fut
+        property <float> hullam: 0;
+        property <duration> hullam-kezdet: 0ms;
+        property <bool> munka-fut: KeptalcaAllapot.hatter-munka;
+        // új munkánál a fény sáv balról indul, ahogy a PicasaPy animátora újraindul (#967)
+        changed munka-fut => {
+            if (self.munka-fut) {
+                self.hullam = 0;
+                self.hullam-kezdet = animation-tick();
+            }
+        }
+        Timer {
+            interval: 50ms;
+            running: KeptalcaAllapot.hatter-munka;
+            // a lépés az eltelt időből számol, nem az ütemek számából (#967)
+            triggered => {
+                parent.hullam = mod((animation-tick() - parent.hullam-kezdet) / 1800ms, 1);
+            }
+        }
+        if KeptalcaAllapot.hatter-munka: Rectangle {
+            width: max(80px, parent.width / 5);
+            height: parent.height;
+            x: -self.width + (KeptalcaAllapot.hatter-hullam >= 0
+                ? KeptalcaAllapot.hatter-hullam : parent.hullam) * (parent.width + self.width);
+            background: @linear-gradient(90deg, #ffffff00 0%, #ffffff59 50%, #ffffff00 100%);
+        }
         allapot-szoveg := Text {
             x: 20px;
             width: parent.width - 40px;
@@ -98,6 +136,46 @@ export component AppAllapotSav inherits Rectangle {
         ikon: @image-url("icons/gyorsnezo-forgat-jobbra.svg");
         sugo: "Forgatás jobbra";
         kattintva => { KeptalcaAllapot.forgatas-jobbra(); }
+    }
+
+    // a rács nagyító kapcsolója (#1015): 25x19, ahogy a PicasaPy `trayLoupeButton`
+    nagyito-gomb := Rectangle {
+        x: parent.nezo-nagyitas-x - 32px; y: 21px; width: 25px; height: 19px;
+        visible: !root.nezo-nagyitas-lathato;
+        accessible-role: button; accessible-checkable: true;
+        accessible-checked: RacsNagyitoAllapot.aktiv;
+        property <string> sugo-szoveg: "Ide kattintva és az egérmutatót a fotókra húzva kinagyíthatja a részleteket";
+        accessible-label: self.sugo-szoveg;
+        accessible-action-default => { root.nagyito-kapcsolas(); }
+        background: nagyito-terulet.pressed ? #d8d8d8 : transparent;
+        // a PicasaPy 23x16-os helyén középre tett 16x16-os rajz egész képponton
+        Image { x: 5px; y: 1px; width: 16px; height: 16px;
+            source: @image-url("icons/racs_nagyito.svg"); image-fit: contain;
+            opacity: RacsNagyitoAllapot.aktiv ? 1 : 0.65; }
+        property <bool> sugo-latszik: false;
+        nagyito-terulet := TouchArea {
+            pointer-event(esemeny) => {
+                if (esemeny.button == PointerEventButton.right && esemeny.kind == PointerEventKind.up) {
+                    KeptalcaAllapot.helyi-menu-kerve(self.absolute-position.x + self.mouse-x,
+                        self.absolute-position.y + self.mouse-y);
+                }
+            }
+            clicked => { root.nagyito-kapcsolas(); }
+            changed has-hover => {
+                if (!self.has-hover) { nagyito-gomb.sugo-latszik = false; }
+            }
+        }
+        Timer {
+            interval: 600ms;
+            running: nagyito-terulet.has-hover && !nagyito-gomb.sugo-latszik;
+            triggered => { nagyito-gomb.sugo-latszik = true; }
+        }
+        if nagyito-gomb.sugo-latszik && nagyito-terulet.has-hover: Eszkoztipp {
+            x: (nagyito-gomb.width - self.width) / 2;
+            y: -self.height - 4px;
+            szoveg: nagyito-gomb.sugo-szoveg;
+            init => { RacsNagyitoAllapot.latott-sugo = self.szoveg; }
+        }
     }
 
     // A foglalat 402 px-re van a jobb szélétől, de keskeny ablakban sem csúszik a doboz alá.

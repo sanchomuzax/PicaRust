@@ -15,8 +15,8 @@ use crate::picasa_atvetel::{
 
 use super::fajlmuveletek::{db3_mappa, figyelt_mappak_mentese, google_mappa, Fajlrendszer};
 use super::{
-    AdatImportFuttato, AdatImportReszlet, FelderitesiAdat, FigyeltLista, MappaValaszto,
-    TallozasiCel, Uzenet,
+    sor_lekepezheto, AdatImportFuttato, AdatImportReszlet, FelderitesiAdat, FigyeltLista,
+    MappaValaszto, TallozasiCel, Uzenet,
 };
 
 /// A háttérmunkát elindító szál: `(név, munka)`; a próbák ezt cserélik hibázóra.
@@ -254,14 +254,7 @@ pub(super) fn picasa_adatimport_futtatasa(
     let db3_mappak: Vec<PathBuf> = parok.iter().map(|(_, db3)| db3.clone()).collect();
     let figyelt_mappak = picasa_figyelt_mappai(&db3_mappak);
 
-    let remapper = if cfg!(windows) {
-        pr_index::pmp_thumbindex::PathRemapper::azonos_lekepezes()
-    } else {
-        pr_index::pmp_thumbindex::PathRemapper::from_mappings([(
-            "Z:\\".to_string(),
-            "/".to_string(),
-        )])
-    };
+    let remapper = crate::picasa_atvetel::alapertelmezett_atiro(cfg!(windows));
     // A PicasaPy menete: mappánként beolvassa a db3-at és kiírja a `.picasa.ini`-be, az indexet
     // csak a végén nyitja (névtelen arcok, videódátum), így hibás db3-nál nem jön létre index.
     // A névjegyzék figyelmeztetése és a jelszó mappánként, azonnal megy tovább: egy későbbi
@@ -269,23 +262,37 @@ pub(super) fn picasa_adatimport_futtatasa(
     let mut eredmeny = AdatImportEredmeny::default();
     // a képek útja, amelyekhez adatot írtunk (#1206)
     let mut irt_kepek: HashSet<PathBuf> = HashSet::new();
+    // a képek mappái, amelyek nem találhatók ezen a gépen (#1206)
+    let mut hianyzo_mappak: HashSet<PathBuf> = HashSet::new();
     let mut rekordok = Vec::new();
     for (megadott, mappa) in parok {
         let (mappa_rekordok, beolvasas) = pr_index::pmp_importer::beolvas_db3(&mappa, &remapper)
             .map_err(|hiba| {
                 let hiba = hiba.to_string();
+                // későbbi adatbázis hibájánál a már átvett képek száma sem vész el (#1206)
+                kepeket_jelent(atad, &irt_kepek, &hianyzo_mappak);
                 if megadott != mappa && !adatbazis_van(&megadott) && !adatbazis_van(&mappa) {
                     format!("{hiba} Megadott mappa: {}", megadott.display())
                 } else {
                     hiba
                 }
             })?;
+        for rekord in &mappa_rekordok {
+            if let Some(szulo) = Path::new(&rekord.local_path).parent() {
+                if !szulo.is_dir() {
+                    hianyzo_mappak.insert(szulo.to_path_buf());
+                }
+            }
+        }
         wordhash_kihagyott_naplo(beolvasas.wordhash_kihagyott, crate::naplo);
         if let Some(figyelmeztetes) = super::kiegeszites::nevjegyzek_egyesites(&mappa, index_fajl) {
             atad(AdatImportReszlet::Figyelmeztetes(figyelmeztetes));
         }
         let jelent = pr_index::pmp_atvetel::ini_atvetel_kepekkel(&mappa_rekordok, &mut irt_kepek)
-            .map_err(|hiba| hiba.to_string())?;
+            .map_err(|hiba| {
+            kepeket_jelent(atad, &irt_kepek, &hianyzo_mappak);
+            hiba.to_string()
+        })?;
         osszead_szamlalot(&mut eredmeny.mappak, jelent.mappak)?;
         osszead_szamlalot(&mut eredmeny.kulcsszo, jelent.kulcsszo)?;
         osszead_szamlalot(&mut eredmeny.hely, jelent.hely)?;
@@ -303,7 +310,10 @@ pub(super) fn picasa_adatimport_futtatasa(
         index_fajl,
         &mut irt_kepek,
     )
-    .map_err(|hiba| hiba.to_string())?;
+    .map_err(|hiba| {
+        kepeket_jelent(atad, &irt_kepek, &hianyzo_mappak);
+        hiba.to_string()
+    })?;
     let video = pr_index::pmp_atvetel::videodatumok_atvetele_kepekkel(
         &rekordok,
         index_fajl,
@@ -312,9 +322,26 @@ pub(super) fn picasa_adatimport_futtatasa(
     osszead_szamlalot(&mut eredmeny.videodatum, video.videodatum)?;
     osszead_szamlalot(&mut eredmeny.videodatum_hiba, video.videodatum_hiba)?;
     // csak ép adatbázis után: a hibás átvétel semmit nem módosít (#1206)
-    atad(AdatImportReszlet::Kepek(irt_kepek.len()));
+    atad(AdatImportReszlet::Kepek {
+        kepek: irt_kepek.len(),
+        hianyzo_mappak: hianyzo_mappak.len(),
+    });
     atad(AdatImportReszlet::FigyeltMappak(figyelt_mappak));
     Ok(Some(eredmeny))
+}
+
+/// A már átvett képek száma hibánál is kimegy, ha egyáltalán volt átvett kép (#1206).
+fn kepeket_jelent(
+    atad: &dyn Fn(AdatImportReszlet),
+    irt_kepek: &HashSet<PathBuf>,
+    hianyzo_mappak: &HashSet<PathBuf>,
+) {
+    if !irt_kepek.is_empty() {
+        atad(AdatImportReszlet::Kepek {
+            kepek: irt_kepek.len(),
+            hianyzo_mappak: hianyzo_mappak.len(),
+        });
+    }
 }
 
 fn osszead_szamlalot(cel: &mut usize, ertek: u64) -> Result<(), String> {
@@ -359,28 +386,34 @@ fn picasa_figyelt_mappai(db3_mappak: &[PathBuf]) -> FigyeltLista {
             .as_deref()
             .is_some_and(|fajl| Path::new(fajl).is_file())
     });
-    // van-e sor a listán, akkor is, ha egy sor sem képezhető le erre a gépre (#1206)
-    let sor_van = telepitesek.iter().any(|telepites| {
-        telepites
-            .watched_folders_fajl
-            .as_deref()
-            .and_then(|fajl| fs::read(fajl).ok())
-            .is_some_and(|b| {
-                String::from_utf8_lossy(&b)
-                    .lines()
-                    // a BOM-os, különben üres lista is üres (#1206)
-                    .any(|s| !s.trim().trim_start_matches('\u{feff}').trim().is_empty())
-            })
-    });
+    // kimaradtnak csak a le nem képezhető sor számít, az ismétlődő értelmezhető nem (#1206)
+    let (mut sorok, mut kimaradt) = (0usize, 0usize);
+    for fajl in telepitesek
+        .iter()
+        .filter_map(|t| t.watched_folders_fajl.as_deref())
+    {
+        let Ok(bajtok) = fs::read(fajl) else { continue };
+        for sor in String::from_utf8_lossy(&bajtok).lines() {
+            let sor = sor.trim().trim_start_matches('\u{feff}').trim();
+            if !sor.is_empty() {
+                sorok += 1;
+                kimaradt += usize::from(!sor_lekepezheto(sor));
+            }
+        }
+    }
     match crate::picasa_atvetel::watched_folders_javaslatok(
         &Fajlrendszer,
         &telepitesek,
         UtvonalLekepzes::Alapertelmezett,
     ) {
         Ok(javaslatok) if !javaslatok.is_empty() => {
-            FigyeltLista::Utak(javaslatok.into_iter().map(|mappa| mappa.utvonal).collect())
+            // a kimaradt sorok száma is kimondva, nem csak a naplóban (#1206)
+            FigyeltLista::Utak(
+                javaslatok.into_iter().map(|mappa| mappa.utvonal).collect(),
+                kimaradt,
+            )
         }
-        Ok(_) if sor_van => FigyeltLista::NemVehetoAt,
+        Ok(_) if sorok > 0 => FigyeltLista::NemVehetoAt(sorok),
         Ok(_) if lista_van => FigyeltLista::Ures,
         Ok(_) => FigyeltLista::Hianyzo,
         Err(hiba) => {
@@ -544,7 +577,8 @@ mod tesztek_1206 {
         let utak = teszt_mappa("utak")?;
         let allapot = picasa_figyelt_mappai(&[szerkezet(&utak, Some(b"Z:\\fotok\r\n"))?]);
         match &allapot {
-            FigyeltLista::Utak(utak) => {
+            FigyeltLista::Utak(utak, kimaradt) => {
+                assert_eq!(*kimaradt, 0);
                 assert_eq!(utak.len(), 1);
                 assert!(utak[0].contains("fotok"), "{utak:?}");
                 #[cfg(not(windows))]
@@ -556,9 +590,9 @@ mod tesztek_1206 {
         let nem_atveheto = teszt_mappa("nem-atveheto")?;
         let allapot = picasa_figyelt_mappai(&[szerkezet(&nem_atveheto, Some(b"D:\\Fotok\r\n"))?]);
         #[cfg(not(windows))]
-        assert_eq!(allapot, FigyeltLista::NemVehetoAt);
+        assert_eq!(allapot, FigyeltLista::NemVehetoAt(1));
         #[cfg(windows)]
-        assert!(matches!(allapot, FigyeltLista::Utak(_)), "{allapot:?}");
+        assert!(matches!(allapot, FigyeltLista::Utak(_, 0)), "{allapot:?}");
         Ok(())
     }
 
@@ -627,7 +661,7 @@ mod tesztek_1206 {
                 &[],
                 &index,
                 &|reszlet| {
-                    if let AdatImportReszlet::Kepek(szam) = reszlet {
+                    if let AdatImportReszlet::Kepek { kepek: szam, .. } = reszlet {
                         kepek.borrow_mut().push(szam);
                     }
                 },
@@ -669,6 +703,86 @@ mod tesztek_1206 {
         // változatlan adatnál a névtelen arc újraírása nem új adat
         futtat(&kepek)?.ok_or_else(|| "a negyedik futás nem adott eredményt".to_string())?;
         assert_eq!(*kepek.borrow(), [1, 0, 2, 0]);
+        Ok(())
+    }
+
+    /// A figyelt lista kimaradt sorainak száma is átmegy az ablak felé (#1206).
+    /// Az ismétlődő értelmezhető sor egynek számít, nem kimaradtnak (#1206).
+    #[test]
+    fn a_figyelt_lista_kimaradt_sorai_szamolva_1206() -> Result<(), String> {
+        let mappa = teszt_mappa("kimaradt-sorok")?;
+        let lista = Some(b"Z:\\fotok\r\nZ:\\fotok\r\nD:\\Masik\r\n".as_slice());
+        let allapot = picasa_figyelt_mappai(&[szerkezet(&mappa, lista)?]);
+        match &allapot {
+            FigyeltLista::Utak(utak, kimaradt) => {
+                #[cfg(not(windows))]
+                assert_eq!((utak.len(), *kimaradt), (1, 1));
+                #[cfg(windows)]
+                assert_eq!((utak.len(), *kimaradt), (2, 0));
+            }
+            mas => return Err(format!("nem Utak: {mas:?}")),
+        }
+        Ok(())
+    }
+
+    /// A nem található képmappa száma a képszámmal együtt megy ki (#1206), és egy későbbi
+    /// adatbázis hibája sem nyeli el a már átvett képek számát.
+    #[test]
+    fn a_hianyzo_kezmappa_es_a_kesobbi_hiba_kepszama_1206() -> Result<(), String> {
+        let mappa = teszt_mappa("hianyzo-kezmappa")?;
+        let db3 = szerkezet(&mappa, None)?;
+        let picasa2 = db3
+            .parent()
+            .ok_or_else(|| "a db3 mappának nincs szülője".to_string())?
+            .to_path_buf();
+        let fotok = mappa.0.join("fotok");
+        fs::create_dir_all(&fotok).map_err(|hiba| hiba.to_string())?;
+        super::super::minta_tesztek::picasapy_meres_minta_ir(&db3, &fotok)?;
+        for nev in ["a.jpg", "b.jpg", "c.mp4"] {
+            fs::write(fotok.join(nev), nev).map_err(|hiba| hiba.to_string())?;
+        }
+        fs::write(fotok.join(".picasa.ini"), "[a.jpg]\nkeywords=marvan\n")
+            .map_err(|hiba| hiba.to_string())?;
+        let jelzesek = std::cell::RefCell::new(Vec::new());
+        let gyujt = |reszlet| {
+            if let AdatImportReszlet::Kepek {
+                kepek,
+                hianyzo_mappak,
+            } = reszlet
+            {
+                jelzesek.borrow_mut().push((kepek, hianyzo_mappak));
+            }
+        };
+        // a képmappa eltűnt: az átvétel lefut, de a hiányzó mappa kimondva
+        let eltunt = mappa.0.join("eltunt");
+        fs::rename(&fotok, &eltunt).map_err(|hiba| hiba.to_string())?;
+        picasa_adatimport_futtatasa(
+            &Muvelet::KeziAdatAtvetel(picasa2.to_string_lossy().into_owned()),
+            &[],
+            &mappa.0.join("index.db"),
+            &gyujt,
+        )?
+        .ok_or_else(|| "az átvétel nem adott eredményt".to_string())?;
+        assert_eq!(*jelzesek.borrow(), [(0, 1)]);
+        // a mappa visszakerül, egy második, hibás adatbázis követi a jó adatbázist
+        fs::rename(&eltunt, &fotok).map_err(|hiba| hiba.to_string())?;
+        let rossz = mappa.0.join("rossz").join("Picasa2");
+        fs::create_dir_all(&rossz).map_err(|hiba| hiba.to_string())?;
+        let telepites = |ut: &Path| PicasaTelepites {
+            cimke: "próba".to_string(),
+            picasa2_mappa: Some(ut.to_string_lossy().into_owned()),
+            picasa2_albums_mappa: None,
+            watched_folders_fajl: None,
+        };
+        let eredmeny = picasa_adatimport_futtatasa(
+            &Muvelet::AutomatikusAdatAtvetel,
+            &[telepites(&picasa2), telepites(&rossz)],
+            &mappa.0.join("index.db"),
+            &gyujt,
+        );
+        assert!(eredmeny.is_err(), "{eredmeny:?}");
+        // a jó adatbázisból egy kép adata átkerült, és ez a hiba mellett is kimondva
+        assert_eq!(*jelzesek.borrow(), [(0, 1), (1, 0)]);
         Ok(())
     }
 }

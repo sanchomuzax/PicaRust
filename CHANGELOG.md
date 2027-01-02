@@ -6,6 +6,99 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.179.0] - 2027-01-01
+
+- E-mail küldéskor megnyílik a levelező-választó: a gép levelezőjével küld, és megjegyezheti a választást. (#983)
+- A Beállítások új E-mail lapján állítható a levelezőprogram, a képek mérete, az egyedülálló kép és a mozgófilm küldése. (#983)
+- Windowson is működik az E-mail küldés, a csatolt képekkel nyíló levélszerkesztővel. (#983)
+- A befejezetlen kollázs nem küldhető el, erről üzenet jön. (#983)
+- A frissen forgatott vagy szerkesztett kép a módosítással együtt kerül a levélbe. (#983)
+- Ha a levelező megnyitása nem sikerül, a program jelzi. (#983)
+- A főablak helye és mérete a Fájl menü Kilépés pontjával is mentődik, a kijelzők késői válasza után is érvénybe lép a mentett hely és nagyra nyitott állapot (#1014).
+
+## [0.178.0] - 2027-01-01
+
+- A Beállítások Fájltípusok füle a kikapcsolt fájltípusokat a nézetekben elrejti, az index sorai megmaradnak; a fül és a RAW formátumok ablaka a PicasaPy elrendezését követi (#1003).
+- Az effektek belső átméretezése nagyításkor is ugyanazt a simítást használja, mint a PicasaPy; négy effekt további esetei képpontra igazoltak (#1114).
+
+## [0.177.0] - 2027-01-01
+
+- Háttérmunka közben (például beolvasás, bélyegképek készítése, arckeresés) az állapotsor kék sávján fénycsík halad végig, ahogy a PicasaPy-ban; exportálásnál és importálásnál még nem (#967).
+- Húzás közben az Escape megszakítja a húzást: a célhely kiemelése eltűnik, és a kép nem kerül sehová (#967).
+- Több kép és linkelt kép gyorsnézőben lapozható, a nem UTF-8 fájlnévvel indítás is működik (#932).
+- Linuxon a fájlkezelő a képekhez felkínálja a PicaRustot, és a kiválasztott képek gyorsnézőben nyílnak meg (#932).
+- A gyorsnéző teljes képernyős indulása a `beallitasok.ini` `ViewerFullscreenStartup=0` sorával kikapcsolható (#932).
+- A linuxos ellenőrzés a próbák után is kiírja a szabad memóriát és lemezt, a lefedettségmérés pedig jelzi, ha részleges (#1304).
+
+## [0.176.0] - 2027-01-01
+
+- Ha a rács elég széles (1024 képpontnál szélesebb), a Ctrl és az Alt együttes lenyomva tartása felugró előnézetben mutatja a kijelölt képet; elengedéskor eltűnik (#1015).
+- Ha egy videó bélyegképe időtúllépés miatt nem készül el, a program a videót a sérült fájlokra figyelmeztető párbeszédben is megnevezi (#1116).
+- A hibás Picasa-adatbázisfájl (PMP) hibaüzenete megnevezi a hibás fájlt (#1116).
+
+## [0.175.0] - 2027-01-01
+
+- Kibővültek a Tulajdonságok-panel formázásának PicasaPy-mércéjű Rust-próbái (#905).
+- A kétképes nézetben a pipettával mintát véve a másik képre kattintás nem váltja át a kijelölt képet, lapozáskor pedig a semleges pipetta kikapcsol (#955).
+- A lefedettség mérése éjjel fut, nem minden beolvadásnál, így a fő ág ellenőrzése hamarabb végez (#1304).
+
+## [0.174.0] - 2027-01-01
+
+- A beágyazott előnézet nélküli, tömörítetlen RAW kép (például DNG) is megnyílik a rácsban, a nézőben és a szerkesztőben, a PicasaPy színeivel. A tömörített RAW fájlokból továbbra is csak az előnézet látszik (#1025).
+- Az Eszközök menü Geocímke almenüjében a Geocímkék törlése megerősítés után leveszi a helyadatot a kijelölt képekről; a futó Picasa is észreveszi a változást (#992).
+- Kilépéskor a program rákérdez, ha exportálás, mappaáthelyezés vagy csoportos írás fut: a Folytatás tovább engedi a munkát, a Kilépés most az exportot biztonságos ponton állítja meg, a mappaáthelyezés és a csoportos írás pedig befejeződik a kilépés előtt. (#1007)
+- Két próba külön ideiglenes mappát kapott: eddig az egyik törölhette a másik fájlját, és ez időnként megállította a kiadás ellenőrzését (#1304).
+- A linuxos ellenőrzés három külön folyamatban futtatja a próbákat, így nem fogy el a gép szálkerete (#1304).
+
+## [0.173.0] - 2027-01-01
+
+- A kép helyi menüjében a Mappa felosztása itt a kijelölt képtől a mappa végéig a képeket új testvérmappába teszi, a tulajdonságok ablakával, ahogy a PicasaPy; a helyi Mentés a jobb gombbal választott kép szerkesztése szerint él (#1000).
+- A nem elérhető mappa üzenete az induláskor visszaállított mappánál és a Nézet menü gyorsmappáinál is megjelenik; a mappasor súgója görgetés közben eltűnik (#1091).
+- A mappatörlés windowsos próbái kivárják, amíg a háttérben futó bejárás elengedi a mappát (#942).
+- A Kép menü Csoportos szerkesztés almenüjének Automatikus vörösszem-eltávolítás pontja a PicasaPy szerint kapcsolja a kijelölt képek vörösszem-jelölését: bekapcsolva csak a jelölést írja be, a képet még nem változtatja meg, kikapcsolva a kézi javítást is leveszi, amit a Visszavonás visszahoz; a videókat kihagyja és szól róla (#944).
+
+## [0.172.0] - 2027-01-01
+
+- Az áthelyezés közben sorba állított szülőmappa-törlés az áthelyezés után lefut. (#1056)
+- A lapos mappalista minden mappasorának súgója megmutatja a mappa elérési útját, a nem elérhető mappáé a tájékoztató mondattal együtt. Az eltűnt figyelt gyökér piros hibasávot kap a gyökér nevével. (#1261)
+
+## [0.171.0] - 2027-01-01
+
+- A bélyegképek élesebbek: a kicsinyítésük a Picasa saját magján készül, ahogy a PicasaPy-ban. A régi bélyegképek maguktól újra készülnek. (#1109)
+- Az Import a Picasából ablak kimondja a nem található képek mappáinak számát, későbbi adatbázis hibájánál a már átvett képek számát, a figyelt lista kimaradt sorainak számát, hosszú útvonalnál pedig a hiba oka is sorokra törve látszik (#1206).
+- A háttérkép beállítása új próbákat kapott: a PowerShell hívás valódi folyamattal is próbálva van, és sikertelen beállítás után a menüpont újra él. (#930)
+- A zbus csomag 5.19.3-as, javított kiadása: lezárja a RUSTSEC-2026-0752 biztonsági figyelmeztetést (#1041).
+
+## [0.170.0] - 2027-01-01
+
+- Keresés közben a mappára kattintás a mappa találataira szűkít, a keresés megmarad, és a rács fölött zöld sáv mutatja a látható mappák és képek számát, visszalépő gombbal (#1115).
+- A kijelzők későn érkező adata nem írja felül a felhasználó közbeni új méretét; ha a kijelzők listája üres marad, a mentett nagyra nyitott állapot a várakozás végén is érvénybe lép (#1014).
+- Új próbák: Fókusznagyítás, zaj, hatvanas évek, keretek, átméretezés, szín, tilt és vágás. (#1114)
+- A főmenü frissítése megtartja a megnyitott mappa bélyegképeit, a függő elrejtés pedig ütemezetten újrapróbálkozik. (#1083).
+
+## [0.169.0] - 2026-12-31
+
+- Az alsó sáv nagyítója bekapcsolva a rács képein húzva a kurzor alatti részletet teljes felbontásban mutatja, a kép megnyitása nélkül, ahogy a PicasaPy. (#1015)
+- A bélyegképek gyorstára akkor is a megengedett méretre csökken, ha csak a nagy bélyegképek szaporodtak benne (#1027).
+
+## [0.168.0] - 2026-12-31
+
+- A Mentés a kép és a néző helyi menüjéből is indítható, ha van el nem mentett szerkesztés (#1000).
+- A Kép menü Megjelenítés és szerkesztés és a Nézet menü Szerkesztési nézet pontja a kijelölt képet nyitja meg a nézőben, a Ctrl+3 billentyűvel együtt (#1000).
+
+## [0.167.0] - 2026-12-31
+
+- Az Albumok szakasz üres részének új album súgója a szűrőgombok mellett is látszik, és a húzott képek új albumot hoznak létre, ahogy a PicasaPy-ban; csak a szöveges keresés rejti el. (#971)
+- A gyorsnézőből felvett nagy mappa darabolva töltődik be, és az indexfrissítés utáni teljes mappadátum-lekérdezés elmarad (#1112).
+
+## [0.166.0] - 2026-12-31
+
+- A mappa és az album weboldalként exportálható HTML- vagy XML-sablonokkal. A meglévő célmappában lévő, nem a PicaRust által készített fájlt az export nem írja felül (#991).
+- Linuxon az elkészült weboldal FTP-n közzétehető; a jelszó csak a rendszer kulcstárába kerül, ehhez a `secret-tool` kell. Windowson a menüpont egyelőre szürke (#991).
+- A főablak mentett helye akkor is visszaáll, ha a mérete nincs mentve; a címsor két kijelző közti résben sem marad foghatatlan; Linuxon, X11 alatt az ablak a panel nélküli területre kerül (#1014).
+- Több kijelölt kép a kijelölés sorrendjében nyílik meg a társított programban (#1000).
+- A Fájl menüből indított megnyitás egyetlen hibás fájlnál is összegző üzenetet ad, a kép és a néző helyi menüjéből indítva a konkrét hiba látszik (#1000).
+
 ## [0.165.0] - 2026-12-31
 
 - Az album rendezésekor a Shift lenyomása mellett választott dátum, név vagy méret szerinti rendezés csökkenő sorrendet ad, ahogy a PicasaPy-ban. (#971)

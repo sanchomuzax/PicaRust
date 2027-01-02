@@ -71,21 +71,25 @@ pub(super) fn kicsi_meret(meret: (u32, u32), faktor: f64) -> (u32, u32) {
     )
 }
 
+// A simított átméretezés a PicasaPy szerint: a módot a vízszintes lépték
+// dönti el, kicsinyítésnél és azonos szélességnél doboz, nagyításnál
+// Mitchell-mag mindkét tengelyen.
 pub(super) fn atmeretez_dobozzal(kep: &image::RgbImage, cel: (u32, u32)) -> image::RgbImage {
+    let doboz = cel.0 <= kep.width();
     let koztes = if cel.0 == kep.width() {
         kep.clone()
     } else {
-        let sulyok = tengely_sulyok(kep.width(), cel.0);
+        let sulyok = tengely_sulyok(kep.width(), cel.0, doboz);
         image::RgbImage::from_fn(cel.0, kep.height(), |x, y| {
             let pixel = sulyozott_pixel(kep, &sulyok[x as usize], y, true, true);
             image::Rgb(pixel)
         })
     };
-    if cel.1 == kep.height() {
+    if doboz && cel.1 == kep.height() {
         return koztes;
     }
 
-    let sulyok = tengely_sulyok(kep.height(), cel.1);
+    let sulyok = tengely_sulyok(kep.height(), cel.1, doboz);
     image::RgbImage::from_fn(cel.0, cel.1, |x, y| {
         let kerekit = x < (cel.0 & !3);
         let pixel = sulyozott_pixel(&koztes, &sulyok[y as usize], x, false, kerekit);
@@ -93,10 +97,76 @@ pub(super) fn atmeretez_dobozzal(kep: &image::RgbImage, cel: (u32, u32)) -> imag
     })
 }
 
-fn tengely_sulyok(bemenet: u32, kimenet: u32) -> Vec<Vec<(u32, i32)>> {
+fn tengely_sulyok(bemenet: u32, kimenet: u32, doboz: bool) -> Vec<Vec<(u32, i32)>> {
     (0..kimenet)
-        .map(|cel| tengely_sulyok_egyhez(bemenet, kimenet, cel))
+        .map(|cel| {
+            if doboz {
+                tengely_sulyok_egyhez(bemenet, kimenet, cel)
+            } else {
+                mitchell_sulyok_egyhez(bemenet, kimenet, cel)
+            }
+        })
         .collect()
+}
+
+// Mitchell-mag B és C értéke 0,4, a súly csonkolt, a maradék a középpont
+// csapja kapja, az érvényes csapok tartományába szorítva.
+fn mitchell_sulyok_egyhez(bemenet: u32, kimenet: u32, cel: u32) -> Vec<(u32, i32)> {
+    let skala = bemenet as f32 / kimenet as f32;
+    let nyujtas = f64::from(skala).max(1.0);
+    let sugar = 2.0 * nyujtas;
+    let kozep = f64::from((cel as f32 + 0.5_f32) * skala);
+    let elso = (kozep - sugar - 0.5).floor() as i64;
+    let ablak = (2.0 * sugar).ceil() as i64 + 2;
+    let nyers: Vec<(i64, f64)> = (0..ablak)
+        .filter_map(|pozicio| {
+            let index = elso + pozicio;
+            let tav = index as f64 + 0.5 - kozep;
+            (tav.abs() < sugar && index >= 0 && index < i64::from(bemenet))
+                .then_some((index, mitchell_mag(tav / nyujtas)))
+        })
+        .collect();
+    if nyers.is_empty() {
+        let index = (kozep.trunc() as i64).clamp(0, i64::from(bemenet - 1)) as u32;
+        return vec![(index, SULYEGYSEG)];
+    }
+    let osszeg: f64 = nyers.iter().map(|(_, suly)| suly).sum();
+    let mut sulyok: Vec<(u32, i32)> = nyers
+        .iter()
+        .map(|(index, suly)| {
+            (
+                *index as u32,
+                (suly * f64::from(SULYEGYSEG) / osszeg).trunc() as i32,
+            )
+        })
+        .collect();
+    let maradek = SULYEGYSEG - sulyok.iter().map(|(_, suly)| suly).sum::<i32>();
+    let cel_index =
+        (kozep.trunc() as i64).clamp(i64::from(sulyok[0].0), i64::from(sulyok[sulyok.len() - 1].0))
+            as u32;
+    if let Some((_, suly)) = sulyok.iter_mut().find(|(index, _)| *index == cel_index) {
+        *suly += maradek;
+    }
+    sulyok
+}
+
+fn mitchell_mag(x: f64) -> f64 {
+    let tav = x.abs();
+    let (b, c) = (0.4_f64, 0.4_f64);
+    if tav < 1.0 {
+        ((12.0 - 9.0 * b - 6.0 * c) * tav.powi(3)
+            + (-18.0 + 12.0 * b + 6.0 * c) * tav.powi(2)
+            + (6.0 - 2.0 * b))
+            / 6.0
+    } else if tav < 2.0 {
+        ((-b - 6.0 * c) * tav.powi(3)
+            + (6.0 * b + 30.0 * c) * tav.powi(2)
+            + (-12.0 * b - 48.0 * c) * tav
+            + (8.0 * b + 24.0 * c))
+            / 6.0
+    } else {
+        0.0
+    }
 }
 
 fn tengely_sulyok_egyhez(bemenet: u32, kimenet: u32, cel: u32) -> Vec<(u32, i32)> {

@@ -42,7 +42,12 @@ fn tag_ertelmez(tag: &str) -> Result<Lepes, &'static str> {
     // paraméterszámát a táblabeli 0 érték ellenére sem ellenőrzi.
     if !matches!(lanc_nev, "moviestart" | "movieend") {
         if let Some(vart_parameterek) = vart_parameterek {
-            if erdemi_parameterek > 0 && erdemi_parameterek != vart_parameterek {
+            // A tint és a dir_tint színparamétere elhagyható, ilyenkor az
+            // effekt a fehér alapértékkel fut, ahogy a PicasaPy lánca is.
+            let opcionalis_szin = matches!(nev.as_str(), "tint" | "dir_tint")
+                && erdemi_parameterek + 1 == vart_parameterek;
+            if erdemi_parameterek > 0 && erdemi_parameterek != vart_parameterek && !opcionalis_szin
+            {
                 return Err("hibás az effektparaméterek száma");
             }
         }

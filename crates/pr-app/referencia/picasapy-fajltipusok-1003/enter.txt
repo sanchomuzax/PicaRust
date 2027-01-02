@@ -1,0 +1,10 @@
+megnyitva: ablak=1 raw=0 fokusz=optionsOkButton
+a link egeres kattintása után: ablak=1 raw=1 fokusz=DialogButtonBox
+Enter nyitott RAW ablakon: ablak=1 raw=1 fokusz=DialogButtonBox
+Esc a nyitott RAW ablakon: ablak=1 raw=0 fokusz=optionsOkButton
+Szóköz nyitott RAW ablakon: ablak=1 raw=1 fokusz=DialogButtonBox
+a RAW ablak OK gombja után: ablak=1 raw=0 fokusz=optionsOkButton
+Enter az egeres RAW használat után: ablak=0 raw=0 fokusz=optionsOkButton
+Tab a linkre: ablak=1 raw=0 fokusz=optionsFileTypeSupportedFormatsLink
+Szóköz a Tabbal fókuszált linken: ablak=1 raw=0 fokusz=optionsFileTypeSupportedFormatsLink
+Enter a Tabbal fókuszált linken: ablak=0 raw=0 fokusz=optionsFileTypeSupportedFormatsLink

@@ -183,6 +183,17 @@ pub(super) fn exportalt_besorolast_frissit(
 
 impl GyujtemenyIro {
     pub(crate) fn indit(eredmeny_ki: Sender<FeluletiEsemeny>, gyorstar: Option<PathBuf>) -> Self {
+        Self::indit_varakozassal(eredmeny_ki, gyorstar, ujraprobalasi_varakozas)
+    }
+
+    fn indit_varakozassal<F>(
+        eredmeny_ki: Sender<FeluletiEsemeny>,
+        gyorstar: Option<PathBuf>,
+        varakozas: F,
+    ) -> Self
+    where
+        F: Fn(bool) -> Duration + Send + 'static,
+    {
         let (ki, be) = mpsc::channel::<Uzenet>();
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
@@ -191,17 +202,21 @@ impl GyujtemenyIro {
             if let Some(gyorstar) = gyorstar.as_deref() {
                 ujraprobal(gyorstar, &mut fuggoben, &mut betoltve);
             }
+            let mut kovetkezo_ujraproba = Instant::now() + varakozas(!fuggoben.is_empty());
             loop {
-                let uzenet = match be.recv_timeout(ujraprobalasi_varakozas(!fuggoben.is_empty())) {
+                let hatra = kovetkezo_ujraproba.saturating_duration_since(Instant::now());
+                let uzenet = match be.recv_timeout(hatra) {
                     Ok(uzenet) => uzenet,
                     Err(RecvTimeoutError::Timeout) => {
                         if let Some(gyorstar) = gyorstar.as_deref() {
                             ujraprobal(gyorstar, &mut fuggoben, &mut betoltve);
                         }
+                        kovetkezo_ujraproba = Instant::now() + varakozas(!fuggoben.is_empty());
                         continue;
                     }
                     Err(RecvTimeoutError::Disconnected) => break,
                 };
+                let volt_fuggo = !fuggoben.is_empty();
                 match uzenet {
                     Uzenet::Ir(keres) => {
                         let eredmeny = ir(keres);
@@ -247,6 +262,9 @@ impl GyujtemenyIro {
                         let _ = nyugta.send(());
                     }
                 }
+                if volt_fuggo != !fuggoben.is_empty() {
+                    kovetkezo_ujraproba = Instant::now() + varakozas(!fuggoben.is_empty());
+                }
             }
         });
         Self { ki }
@@ -272,8 +290,9 @@ impl Drop for GyujtemenyIro {
 mod tesztek {
     use std::collections::BTreeSet;
     use std::path::Path;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::mpsc;
+    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     use super::GyujtemenyIro;
@@ -306,6 +325,84 @@ mod tesztek {
         assert_eq!(gyujtemeny.sikertelen, mappak);
         assert!(gyujtemeny.hiba.is_some());
         assert!(!hianyzo.exists());
+    }
+
+    #[test]
+    fn mappa_l5_a_fuggo_rejtes_ujraprobalasat_nem_toljak_ki_az_uzenetek_1083() -> Result<(), String>
+    {
+        static SORSZAM: AtomicUsize = AtomicUsize::new(0);
+        let sorszam = SORSZAM.fetch_add(1, Ordering::Relaxed);
+        let gyorstar = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or("nem található a munkafa gyökere")?
+            .join(".tmp")
+            .join(format!(
+                "picarust-hidden-retry-1083-{}-{sorszam}",
+                std::process::id()
+            ));
+        let mappa = gyorstar.join("lecsatolt").join("mappa");
+        let utak = [mappa.to_string_lossy().into_owned()]
+            .into_iter()
+            .collect::<BTreeSet<_>>();
+        crate::rejtett_mappak_pending::ment(&gyorstar, &utak).map_err(|hiba| hiba.to_string())?;
+
+        let (eredmeny_ki, _eredmeny_be) = mpsc::channel();
+        let (varas_ki, varas_be) = mpsc::channel();
+        let (folytatas_ki, folytatas_be) = mpsc::channel();
+        let varakozas_indult = Arc::new(AtomicBool::new(false));
+        let varakozas_indult_ujra = Arc::clone(&varakozas_indult);
+        let iro = GyujtemenyIro::indit_varakozassal(
+            eredmeny_ki,
+            Some(gyorstar.clone()),
+            move |fuggoben| {
+                if fuggoben && !varakozas_indult_ujra.swap(true, Ordering::SeqCst) {
+                    let _ = varas_ki.send(());
+                    let _ = folytatas_be.recv();
+                }
+                Duration::from_millis(120)
+            },
+        );
+        varas_be
+            .recv_timeout(Duration::from_secs(3))
+            .map_err(|hiba| format!("az újrapróba nem állt be a várakozásba: {hiba}"))?;
+        std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+        folytatas_ki
+            .send(())
+            .map_err(|hiba| format!("a várakozás nem folytatható: {hiba}"))?;
+
+        let ini = mappa.join(".picasa.ini");
+        let mut ujraprobalta = false;
+        for _ in 0..25 {
+            let (nyugta, varas) = mpsc::channel();
+            iro.ki
+                .send(super::Uzenet::Szinkron(nyugta))
+                .map_err(|hiba| hiba.to_string())?;
+            varas
+                .recv_timeout(Duration::from_secs(2))
+                .map_err(|hiba| format!("a gyűjteményíró nem nyugtázott: {hiba}"))?;
+            if std::fs::read_to_string(&ini)
+                .is_ok_and(|szoveg| szoveg.contains("P2category=Hidden Folders"))
+            {
+                ujraprobalta = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        drop(iro);
+        let fuggo =
+            crate::rejtett_mappak_pending::olvas(&gyorstar).map_err(|hiba| hiba.to_string())?;
+        let _ = std::fs::remove_dir_all(&gyorstar);
+        assert!(
+            ujraprobalta,
+            "az üzenetek a megadott időzítésen túlra tolták a függő elrejtés újrapróbáját"
+        );
+        assert!(
+            fuggo.is_empty(),
+            "a sikeres újrapróba után függő maradt: {fuggo:?}"
+        );
+        Ok(())
     }
 
     #[test]

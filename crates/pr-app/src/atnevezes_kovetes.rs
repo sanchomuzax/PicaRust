@@ -144,6 +144,7 @@ impl Allapot {
             self.fuggoben_szerkesztesek.insert(uj.to_path_buf(), mentes);
         }
         self.rejtett_utat_atir(regi, uj);
+        self.gyorsnezo_utat_atir(regi, uj);
     }
 
     /// A lefutott mentés függő szerkesztését veszi ki. A képet közben átnevezhették, a régi néven

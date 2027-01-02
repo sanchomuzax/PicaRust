@@ -7,6 +7,10 @@ use image::RgbImage;
 #[path = "exportalas_jpeg420.rs"]
 mod jpeg420;
 
+#[cfg(test)]
+#[path = "exportalas_belyegkep_tesztek.rs"]
+mod tesztek;
+
 /// A bélyegkép küszöbe: mindkét kimeneti oldal ennél szigorúan nagyobb.
 pub(super) const KUSZOB: u32 = 300;
 const HOSSZU_OLDAL: f64 = 160.499;
@@ -196,7 +200,13 @@ fn lanczos3_meretez(kep: &RgbImage, cel_szel: u32, cel_mag: u32) -> RgbImage {
     if cel_mag == be_mag {
         return vizszintes;
     }
-    let csapok = tengely_sulyok(be_mag, cel_mag);
+    fuggoleges_menet(&vizszintes, &tengely_sulyok(be_mag, cel_mag), cel_mag)
+}
+
+/// A függőleges menet: a négyes csoportokból kimaradó utolsó `W mod 4` oszlop nem kap `+255`
+/// kerekítést (PicasaPy `ytResampler`, #4004).
+fn fuggoleges_menet(vizszintes: &RgbImage, csapok: &TengelyCsapok, cel_mag: u32) -> RgbImage {
+    let cel_szel = vizszintes.width();
     let mut ki = RgbImage::new(cel_szel, cel_mag);
     let nyers = vizszintes.as_raw();
     let ki_nyers = ki.as_mut();

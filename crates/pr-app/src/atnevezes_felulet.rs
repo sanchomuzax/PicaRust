@@ -439,6 +439,7 @@ fn vegrehajt_parokkal(
             hazirend: UtkozesHazirend::Atnevezes,
             celmappa: ut.parent().map(PathBuf::from).unwrap_or_default(),
             megall_hibanal: false,
+            felosztas_kiserok: None,
             lepesek: vec![FajlTerv {
                 forras: ut.clone(),
                 teendo: FajlTeendo::Athelyezes,

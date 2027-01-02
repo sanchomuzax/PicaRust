@@ -506,14 +506,21 @@ mod tesztek {
         blokk.stilus_beallitasa(false, false, false, 0, false);
         assert_eq!(blokk.suly, 400);
 
+        // a hely (x, y) szándékosan más, mint a próbált vastagságok, és a mezőt a
+        // stílus változatjele utáni ötödik helyen várjuk (#1116)
         let sor = |vastagsag: f64| {
-            let mut blokk = SzovegBlokk::uj("proba".to_owned(), 0.5, 0.5);
+            let mut blokk = SzovegBlokk::uj("proba".to_owned(), 0.1, 0.2);
             blokk.korvonal_vastagsag = vastagsag;
             sorosit(std::slice::from_ref(&blokk))
         };
-        assert!(sor(0.25).contains(",0.250000,"), "{}", sor(0.25));
-        assert!(sor(0.5).contains(",0.500000,"), "{}", sor(0.5));
-        assert!(sor(0.0).contains(",0.000000,"), "{}", sor(0.0));
+        for (vastagsag, mezo) in [(0.0, "0.000000"), (0.25, "0.250000"), (0.5, "0.500000")] {
+            let sorositott = sor(vastagsag);
+            let otodik = sorositott
+                .split("v1,")
+                .nth(1)
+                .and_then(|stilus| stilus.split(',').nth(4));
+            assert_eq!(otodik, Some(mezo), "{sorositott}");
+        }
         assert_ne!(sor(0.25), sor(0.5));
         for vastagsag in [0.0, 0.25, 0.5, 1.0] {
             let vissza = ertelmez(&sor(vastagsag)).unwrap_or_default();

@@ -11,7 +11,8 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::belyegkep::{belyeg_rgb_merettel, gyorstar_ut, kicsinyit, ment, Pixelek, MERET};
+use crate::belyegkep::{belyeg_rgb_merettel, gyorstar_ut, ment, Pixelek, MERET};
+use crate::lanczos4::belyegre_kicsinyit;
 
 /// A nagy szint hosszabbik oldala képpontban, a rács legnagyobb fokozata.
 pub const NAGY_MERET: u32 = 256;
@@ -81,7 +82,7 @@ pub fn betolt_vagy_keszit_szinttel(
     if szint == MERET {
         let nagy_ut = gyorstar_ut_szinttel(gyorstar, ut, meret, mtime_ns, NAGY_MERET);
         if let Ok(nagy) = image::open(&nagy_ut) {
-            let kicsi = kicsinyit(nagy.into_rgb8(), MERET, MERET);
+            let kicsi = belyegre_kicsinyit(nagy.into_rgb8(), MERET);
             if let Err(hiba) = ment(&cel, &kicsi) {
                 cache_hiba(&format!("gyorstar-iras sikertelen: {hiba}"));
             }

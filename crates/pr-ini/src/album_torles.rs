@@ -62,6 +62,22 @@ mod tesztek {
         Ok(())
     }
 
+    /// A törlés után maradó, csak tokenes szakaszt az olvasó nem mutatja
+    /// albumként, az érvényes album megmarad (PicasaPy #7208).
+    #[test]
+    fn a_csak_tokenes_szakaszt_az_olvaso_nem_adja_vissza() -> Result<(), String> {
+        let hiba = |hiba: crate::IniError| hiba.to_string();
+        let dokumentum = IniDocument::parse(
+            "[.album:torolt]\ntoken=torolt\n[.album:ervenyes]\ntoken=ervenyes\nname=Érvényes album\n".as_bytes(),
+        )
+        .map_err(hiba)?;
+        let tokenek: Vec<&str> = crate::mezok::albums(&dokumentum)
+            .map(|album| album.token)
+            .collect();
+        assert_eq!(tokenek, ["ervenyes"]);
+        Ok(())
+    }
+
     #[test]
     fn album_szakasz_nelkul_csak_a_tagsagok_mennek() -> Result<(), String> {
         assert_eq!(

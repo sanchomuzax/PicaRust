@@ -7,6 +7,8 @@ use std::io::{BufRead, BufReader, Cursor, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::lanczos4::{belyegre_kicsinyit, terulet_kicsinyit, Dekodcel};
+use crate::szintek::NAGY_MERET;
 use image::codecs::jpeg::JpegEncoder;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageReader, ImageResult, Limits, RgbImage};
@@ -15,15 +17,13 @@ static IDEIGLENES_SORSZAM: AtomicUsize = AtomicUsize::new(0);
 
 pub const MERET: u32 = 144;
 const MINOSEG: u8 = 85;
-/// A bélyegkép tartalmának változata a gyorstár kulcsában: ha ugyanabból a fájlból más kép
-/// készül (2: EXIF-tájolás szerinti forgatás, #399), a régi bejegyzés nem kerülhet elő.
-const BELYEG_VALTOZAT: u8 = 2;
-/// A szerkesztett bélyegkép bázisa: a lánc ezen a hosszabbik oldalon fut, és csak az eredmény
-/// kicsinyül a bélyegképre (PicasaPy `_edit_base_size`, `_EDIT_BASE_MIN`).
+/// A bélyegkép tartalmának változata a gyorstár kulcsában (2: EXIF-tájolás szerinti forgatás,
+/// #399; 3: a Picasa magja útján kicsinyít, #1109): a régi bejegyzés nem kerülhet elő.
+const BELYEG_VALTOZAT: u8 = 3;
+/// A szerkesztett bélyegkép bázisának hosszabbik oldala, itt fut a lánc (PicasaPy `_EDIT_BASE_MIN`).
 pub const SZERKESZTETT_ALAP: u32 = 1536;
-/// A szerkesztett bélyegképek tartalmának változata a kulcsban: ha a renderelés változik, a régi
-/// bejegyzés nem kerülhet elő (PicasaPy `_EDIT_CACHE_VERSION`).
-const SZERKESZTETT_VALTOZAT: u8 = 1;
+/// A szerkesztett bélyegképek változata a kulcsban (PicasaPy `_EDIT_CACHE_VERSION`).
+const SZERKESZTETT_VALTOZAT: u8 = 2;
 
 /// Kész képpontok, amelyek szálak között átadhatók (a Slint képe nem az).
 pub struct Pixelek {
@@ -74,38 +74,36 @@ pub fn gyorstar_ut_lanccal(
 /// Dekódolás. JPEG-nél DCT-léptékezéssel: csak annyi képpont, hogy `legalabb` még meglegyen.
 /// Az EXIF-tájolást nem alkalmazza.
 pub fn dekodol(ut: &Path, legalabb: u16) -> Result<RgbImage, String> {
-    dekodol_tajolassal(ut, legalabb, None).map(|(kep, _)| kep)
+    dekodol_tajolassal(ut, Dekodcel::Legalabb(legalabb), None).map(|(kep, _)| kep)
 }
 
 /// Dekódolás az EXIF-tájolás alkalmazásával, ahogy a bélyegképnél.
 pub fn dekodol_tajolva(ut: &Path, legalabb: u16) -> Result<RgbImage, String> {
-    let (kep, tajolas) = dekodol_tajolassal(ut, legalabb, None)?;
+    let (kep, tajolas) = dekodol_tajolassal(ut, Dekodcel::Legalabb(legalabb), None)?;
     Ok(forgat(kep, tajolas))
 }
 
 /// A még forgatatlan képpontok és a fájl EXIF-tájolása.
 type KepEredmeny = Result<(RgbImage, Orientation), String>;
 
-fn dekodol_tajolassal(ut: &Path, legalabb: u16, dekoder: Option<&Path>) -> KepEredmeny {
+fn dekodol_tajolassal(ut: &Path, cel: Dekodcel, dekoder: Option<&Path>) -> KepEredmeny {
     let jpeg = ut
         .extension()
         .and_then(|k| k.to_str())
         .map(|k| k.eq_ignore_ascii_case("jpg") || k.eq_ignore_ascii_case("jpeg"))
         .unwrap_or(false);
     if jpeg {
-        if let Some(eredmeny) = jpeg_kicsiben(ut, legalabb) {
+        if let Some(eredmeny) = jpeg_kicsiben(ut, cel) {
             return Ok(eredmeny);
         }
     }
     if crate::dhash::nyers_fajl(ut) {
-        if let Ok(bajtok) = std::fs::read(ut) {
-            if let Some(eredmeny) = crate::keresoraszter::beagyazott_elonezet_tajolva(&bajtok) {
-                return Ok(eredmeny);
-            }
-        }
+        // amit a nyers olvasó nem ismer, arra a beágyazott sima kép marad, ahogy eddig
+        return crate::nyers::nyers_kep(ut)
+            .or_else(|ok| teljes_meretben(ut).map_err(|e| format!("{ok}; {}: {e}", ut.display())));
     }
     if video_fajl(ut) {
-        return video_kocka(ut, legalabb, dekoder);
+        return video_kocka(ut, cel.legalabb(), dekoder);
     }
     teljes_meretben(ut).map_err(|e| format!("{}: {e}", ut.display()))
 }
@@ -142,6 +140,16 @@ fn video_kocka(ut: &Path, legalabb: u16, dekoder: Option<&Path>) -> KepEredmeny 
 /// A PicasaPy határa öt másodperc, az `ffmpeg` ága is annyi.
 pub const VIDEO_IDOHATAR: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// A videó dekóder határidejének túllépését jelző hibaszöveg vége.
+const IDOTULLEPES_VEGE: &str = "időtúllépés";
+
+/// Igaz, ha a bélyegkép azért maradt el, mert a videó dekódere a határidőig nem végzett. A
+/// PicasaPy ilyenkor sérült képként jelzi a videót (#1116).
+#[must_use]
+pub fn video_idotullepes(hiba: &str) -> bool {
+    hiba.ends_with(IDOTULLEPES_VEGE)
+}
+
 fn varj_folyamat(
     gyerek: &mut std::process::Child,
     hatar: std::time::Instant,
@@ -157,7 +165,7 @@ fn varj_folyamat(
             Ok(None) | Err(_) => {
                 let _ = gyerek.kill();
                 let _ = gyerek.wait();
-                return Err(format!("{}: {eszkoz} időtúllépés", ut.display()));
+                return Err(format!("{}: {eszkoz} {IDOTULLEPES_VEGE}", ut.display()));
             }
         }
     }
@@ -324,9 +332,9 @@ fn olvasobol<R: BufRead + Seek>(olvaso: ImageReader<R>) -> ImageResult<(RgbImage
 }
 
 /// `None`, ha nem sima RGB JPEG: azt az `image` crate dekódolja.
-fn jpeg_kicsiben(ut: &Path, legalabb: u16) -> Option<(RgbImage, Orientation)> {
+fn jpeg_kicsiben(ut: &Path, cel: Dekodcel) -> Option<(RgbImage, Orientation)> {
     let mut dekoder = jpeg_decoder::Decoder::new(BufReader::new(File::open(ut).ok()?));
-    let (szel, mag) = dekoder.scale(legalabb, legalabb).ok()?;
+    let (szel, mag) = cel.leptek(&mut dekoder)?;
     let adat = dekoder.decode().ok()?;
     if adat.len() != usize::from(szel) * usize::from(mag) * 3 {
         return None;
@@ -346,26 +354,25 @@ pub(crate) fn forgat(kep: RgbImage, tajolas: Orientation) -> RgbImage {
     kep.into_rgb8()
 }
 
-/// Arányosan befér a megadott dobozba; nagyítás nincs.
+/// Arányosan befér a dobozba, nagyítás nincs; a bélyegkép a [`belyegre_kicsinyit`] magján készül.
 pub fn kicsinyit(kep: RgbImage, szel: u32, mag: u32) -> RgbImage {
     if kep.width() <= szel && kep.height() <= mag {
         return kep;
     }
-    DynamicImage::ImageRgb8(kep)
-        .thumbnail(szel, mag)
-        .into_rgb8()
+    let kep = DynamicImage::ImageRgb8(kep);
+    kep.thumbnail(szel, mag).into_rgb8()
 }
 
 fn kicsi_belyeg_rgb(ut: &Path, dekoder: Option<&Path>) -> Result<RgbImage, String> {
-    let (kep, tajolas) = dekodol_tajolassal(ut, MERET as u16, dekoder)?;
-    Ok(forgat(kicsinyit(kep, MERET, MERET), tajolas))
+    let (kep, tajolas) = dekodol_tajolassal(ut, Dekodcel::PicasaPy(NAGY_MERET), dekoder)?;
+    Ok(forgat(belyegre_kicsinyit(kep, MERET), tajolas))
 }
 
 /// Mint a kicsi bélyegkép, de a megadott hosszabbik oldallal (#1027 szintjei).
 pub(crate) fn belyeg_rgb_merettel(ut: &Path, meret: u32) -> Result<RgbImage, String> {
-    let (kep, tajolas) = dekodol_tajolassal(ut, meret as u16, None)?;
+    let (kep, tajolas) = dekodol_tajolassal(ut, Dekodcel::PicasaPy(NAGY_MERET), None)?;
     // a forgatás a már kicsi képen olcsó, a négyzetes dobozba illesztés méretét nem változtatja
-    Ok(forgat(kicsinyit(kep, meret, meret), tajolas))
+    Ok(forgat(belyegre_kicsinyit(kep, meret), tajolas))
 }
 
 /// A kép EXIF szerint tájolt, legfeljebb [`MERET`] oldalméretű bélyegképe lemez-gyorstár nélkül.
@@ -425,16 +432,14 @@ pub fn betolt_vagy_keszit_szerkesztve(
     if let Ok(kep) = image::open(&cel) {
         return Ok(kep.into_rgb8().into());
     }
-    let (kep, tajolas) = dekodol_tajolassal(ut, SZERKESZTETT_ALAP as u16, None)?;
-    let bazis = forgat(
-        kicsinyit(kep, SZERKESZTETT_ALAP, SZERKESZTETT_ALAP),
-        tajolas,
-    );
+    let cel_alap = Dekodcel::PicasaPy(SZERKESZTETT_ALAP);
+    let (kep, tajolas) = dekodol_tajolassal(ut, cel_alap, None)?;
+    let bazis = forgat(terulet_kicsinyit(kep, SZERKESZTETT_ALAP), tajolas);
     let arany = bazis_arany(ut, &bazis);
     let Some(szerkesztett) = szerkeszt(bazis, arany) else {
         return betolt_vagy_keszit(ut, meret, mtime_ns, gyorstar, cache_hiba);
     };
-    let kicsi = kicsinyit(szerkesztett, MERET, MERET);
+    let kicsi = belyegre_kicsinyit(szerkesztett, MERET);
     if let Err(hiba) = ment(&cel, &kicsi) {
         cache_hiba(&format!("gyorstar-iras sikertelen: {hiba}"));
     }
@@ -472,6 +477,10 @@ pub(crate) fn ment(cel: &Path, kep: &RgbImage) -> Result<(), String> {
 #[cfg(test)]
 #[path = "belyegkep_lanc_tesztek.rs"]
 mod lanc_tesztek;
+
+#[cfg(test)]
+#[path = "belyegkep_idohatar_tesztek.rs"]
+mod idohatar_tesztek;
 
 #[cfg(test)]
 mod tesztek {
@@ -739,61 +748,6 @@ mod tesztek {
             windows_video_kocka(&hibas, 144, std::time::Instant::now() + VIDEO_IDOHATAR).is_err()
         );
 
-        let _ = std::fs::remove_dir_all(&gy);
-        Ok(())
-    }
-
-    /// A beragadt videó dekódoló az határnál megáll, és nem tartja fel a
-    /// következő bélyegképet sem.
-    #[cfg(unix)]
-    #[test]
-    fn a_beragadt_video_dekodolo_az_idohatarnal_megall() -> Result<(), String> {
-        assert!(VIDEO_IDOHATAR > std::time::Duration::ZERO);
-        assert!(VIDEO_IDOHATAR <= std::time::Duration::from_secs(5));
-
-        let mut gyerek = std::process::Command::new("sleep")
-            .arg("3")
-            .spawn()
-            .map_err(|hiba| hiba.to_string())?;
-        let kezdete = std::time::Instant::now();
-        let eredmeny = varj_folyamat(
-            &mut gyerek,
-            std::time::Instant::now() + std::time::Duration::from_millis(150),
-            Path::new("beragadt.mp4"),
-            "ffmpeg",
-        );
-
-        assert!(eredmeny.is_err(), "a beragadt dekódoló nem állt meg");
-        assert!(
-            kezdete.elapsed() < std::time::Duration::from_secs(2),
-            "a határ után is tovább várt"
-        );
-
-        // A következő bélyegkép is elkészül a beragadt dekódoló után: a
-        // sor nem ragad be, a következő kép dekódolása végigmegy.
-        let gy = std::env::temp_dir().join(format!("pr-thumbs-beragadt-{}", std::process::id()));
-        if gy.exists() {
-            std::fs::remove_dir_all(&gy).map_err(|hiba| hiba.to_string())?;
-        }
-        std::fs::create_dir_all(&gy).map_err(|hiba| hiba.to_string())?;
-        let kovetkezo = gy.join("kovetkezo.png");
-        RgbImage::from_pixel(160, 80, image::Rgb([40, 90, 220]))
-            .save(&kovetkezo)
-            .map_err(|hiba| hiba.to_string())?;
-        // Előbb hibás videó, utána fotó: a videó hibája után is elkészül a következő bélyegkép.
-        let sor_kezdete = std::time::Instant::now();
-        let hibas = gy.join("hibas.mp4");
-        std::fs::write(&hibas, b"nem video").map_err(|e| e.to_string())?;
-        assert!(
-            dekodol_tajolva(&hibas, 144).is_err(),
-            "a hibás videó átment"
-        );
-        let kapott = dekodol_tajolva(&kovetkezo, 144)?;
-        assert_eq!(kapott.dimensions(), (160, 80));
-        assert!(
-            sor_kezdete.elapsed() < std::time::Duration::from_secs(20),
-            "a következő bélyegkép túl sokáig várt"
-        );
         let _ = std::fs::remove_dir_all(&gy);
         Ok(())
     }

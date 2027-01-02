@@ -749,3 +749,36 @@ fn tdd672_deritofeny_nullara_veglegesitese_elonezet_utan_nem_ad_fantom_verziot()
     assert!(!szerkeszto.eredmeny_ervenyes(1, korabbi_verzio));
     assert!(szerkeszto.render_kesz());
 }
+
+/// A PicasaPy `test_reanimated_eye_color_4097.py` sorai a szerkesztőn át: a festett vonásokat a
+/// PicaRust nem értelmezi át, ezért a lánc bővítése és ini-mentése után is bájtra megmaradnak.
+#[test]
+fn a_vampirszem_festett_vonasai_mentes_utan_bajtra_megmaradnak_4097() -> Result<(), Box<dyn Error>>
+{
+    let vonasok = [
+        "0.370000:0.11:17:1:0.07:0.31:0.1|0.2|0.3|0.4",
+        "0.610000:0.22:91:1:0.5|0.6",
+        "0.370000:1e-005:1.23457e+006:1:1e-005:1.23457e+006:-0|1e-005",
+        "0.37:0.11:17:1",
+        "0.37:0.11:17:1:0.07:0.31:0.1|0.2:extra",
+    ];
+    let regi = format!(
+        "bw=1;ReanimatedEyeColor=1,6,20,{};future=1,x;",
+        vonasok.join(",")
+    );
+    let mappa = IdeiglenesMappa::uj()?;
+    let ini = mappa.0.join(".picasa.ini");
+    std::fs::write(&ini, format!("[kep.jpg]\r\nfilters={regi}\r\n"))?;
+
+    let mut szerkeszto = Szerkeszto::betolt(0, filters_olvasasa(&ini, "kep.jpg")?);
+    szerkeszto.lancot_fuz("Invert=1;", "invert");
+    filters_mentese(&ini, "kep.jpg", szerkeszto.lanc(), None)?;
+
+    assert_eq!(
+        filters_olvasasa(&ini, "kep.jpg")?,
+        format!("{regi}Invert=1;")
+    );
+    assert!(szerkeszto.visszavonas());
+    assert_eq!(szerkeszto.lanc(), regi);
+    Ok(())
+}

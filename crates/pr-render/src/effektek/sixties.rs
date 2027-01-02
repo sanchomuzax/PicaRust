@@ -185,7 +185,7 @@ fn sor_indexek(darab: u32, lepes: f64) -> Vec<u32> {
         .collect()
 }
 
-fn apply_curves(kep: &image::RgbImage) -> image::RgbImage {
+pub(super) fn apply_curves(kep: &image::RgbImage) -> image::RgbImage {
     let master_second = spline_second_derivatives(&SIXTIES_MASTER);
     let red_second = spline_second_derivatives(&SIXTIES_RED);
     let green_second = spline_second_derivatives(&SIXTIES_GREEN);
@@ -254,11 +254,11 @@ fn evaluate_spline(points: &[(f64, f64)], second: &[f64], x: f64) -> f64 {
 }
 
 fn apply_noise(kep: &image::RgbImage) -> image::RgbImage {
-    let random = mt19937(5, (kep.width() * kep.height()) as usize);
+    let reteg =
+        zaj_reteg(kep.width(), kep.height(), 5, 235.0, 255.0, true, 7).unwrap_or_default();
     let mut zajos = image::RgbImage::new(kep.width(), kep.height());
-    for (index, pixel) in zajos.pixels_mut().enumerate() {
-        let zaj = 235 + (random[index] % 21) as u8;
-        *pixel = image::Rgb([zaj, zaj, zaj]);
+    for (pixel, zaj) in zajos.pixels_mut().zip(reteg) {
+        *pixel = image::Rgb(zaj);
     }
     let multiply = image::RgbImage::from_fn(kep.width(), kep.height(), |x, y| {
         let alap = kep.get_pixel(x, y);
@@ -270,6 +270,48 @@ fn apply_noise(kep: &image::RgbImage) -> image::RgbImage {
         ])
     });
     alpha_blend(kep, &multiply, 0.6)
+}
+
+// A natív zajréteg a PicasaPy szerint: képpontonként egy húzás, sorfolytonosan.
+// Szürke ágban a teljes húzás, színes ágban a húzás bájtjai adják az értéket a tartományban,
+// a tartomány vége 255-re vágva. A csatorna maszk bitje tartja meg a csatornát,
+// a letiltott csatorna nulla. Hibás tartomány esetén nincs réteg.
+pub(super) fn zaj_reteg(
+    szelesseg: u32,
+    magassag: u32,
+    mag: u32,
+    also: f64,
+    felso: f64,
+    szurke: bool,
+    csatornak: u8,
+) -> Option<Vec<[u8; 3]>> {
+    let also = (also.trunc() as i64).min(255);
+    let felso = (felso.trunc() as i64).min(255);
+    if also < 0 || felso < also {
+        return None;
+    }
+    let tartomany = (felso - also + 1) as u32;
+    let huzasok = mt19937(mag, (szelesseg * magassag) as usize);
+    Some(
+        huzasok
+            .iter()
+            .map(|huzas| {
+                let ertekek = if szurke {
+                    [huzas % tartomany + also as u32; 3]
+                } else {
+                    let bajtok = huzas.to_le_bytes();
+                    [2, 1, 0].map(|index| u32::from(bajtok[index]) % tartomany + also as u32)
+                };
+                std::array::from_fn(|csatorna| {
+                    if csatornak & (1 << csatorna) == 0 {
+                        0
+                    } else {
+                        ertekek[csatorna] as u8
+                    }
+                })
+            })
+            .collect(),
+    )
 }
 
 pub(super) fn mt19937(seed: u32, darab: usize) -> Vec<u32> {

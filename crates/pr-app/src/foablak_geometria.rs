@@ -34,7 +34,8 @@ const OLVASAS_HATARIDO: Duration = Duration::from_millis(500);
 /// Teljes képernyőn (gyorsnéző) ennyi időnként nézzük, kilépett-e már belőle az ablak.
 const TELJES_KEPERNYOS_VARAS: Duration = Duration::from_millis(250);
 const ASZTAL_VARAS_LEPES: u32 = 50;
-const NAGYRA_NYITOTT_VARAS_LEPES: u32 = 290;
+/// 50 lépés 10 ms-mal, utána 250 ms-mal: a nagyra nyitás legfeljebb kb. 3 másodpercet vár.
+const NAGYRA_NYITOTT_VARAS_LEPES: u32 = 60;
 const TERULET_HATARIDO: Duration = Duration::from_secs(2);
 
 pub(crate) trait Ablakfelulet {
@@ -186,6 +187,9 @@ fn asztal_terulet(kijelzok: &[Kijelzo]) -> Option<(i32, i32, i32, i32)> {
 
 type TeruletPar = ((i32, i32, i32, i32), (i32, i32, i32, i32));
 type Teruletek = Vec<TeruletPar>;
+type HelyEsMeret = (Option<(i32, i32)>, Option<(i32, i32)>);
+type ElsoEredmeny = (Option<Mentett>, Option<(i32, i32)>, Option<(i32, i32)>);
+type EsemenyEredmeny = (bool, bool, Option<(i32, i32)>, Option<(i32, i32)>);
 
 fn hasznalhato_teruletek_lekerdez() -> Teruletek {
     #[cfg(windows)]
@@ -375,19 +379,19 @@ fn alkalmaz_kijelzokkel(
     mentett: Mentett,
     min_meret: (i32, i32),
     kijelzok: &[Kijelzo],
-) -> Option<(i32, i32)> {
+) -> HelyEsMeret {
     let hely = helye(mentett, kijelzok);
     let cel = hely
         .and_then(|h| cel_kijelzo(h, kijelzok))
         .or_else(|| kijelzok.first());
     let mut alkalmazott_hely = None;
-    let szel = match mentett
+    let alkalmazott_meret = match mentett
         .meret
         .and_then(|meret| igazit_meret(meret, meret_hatar(kijelzok, cel), min_meret))
     {
         Some((szel, mag)) => {
             ablak.meretez(szel, mag);
-            Some(szel)
+            Some((szel, mag))
         }
         // a kijelzők hibás adata miatt eldobott méretnél a hely sem megbízható
         None if mentett.meret.is_some() => None,
@@ -399,10 +403,10 @@ fn alkalmaz_kijelzokkel(
             if emelt != jelenlegi {
                 ablak.meretez(emelt.0, emelt.1);
             }
-            Some(emelt.0)
+            Some(emelt)
         }
     };
-    if let (Some(hely), Some(cel), Some(szel)) = (hely, cel, szel) {
+    if let (Some(hely), Some(cel), Some((szel, _))) = (hely, cel, alkalmazott_meret) {
         let beallitott = igazit_hely(hely, szel, cel, kijelzok);
         ablak.helyez(beallitott.0, beallitott.1);
         alkalmazott_hely = Some(beallitott);
@@ -410,7 +414,15 @@ fn alkalmaz_kijelzokkel(
     if mentett.maximalizalt {
         ablak.nagyra_nyit();
     }
-    alkalmazott_hely
+    (alkalmazott_hely, alkalmazott_meret)
+}
+
+/// A felhasználó átméretezett a mentett méret óta.
+fn felhasznalo_atmeretezett(
+    ablak: &impl Ablakfelulet,
+    alkalmazott_meret: Option<(i32, i32)>,
+) -> bool {
+    matches!(alkalmazott_meret, Some(alkalmazott) if ablak.meret() != alkalmazott)
 }
 
 fn kesoi_igazitas(
@@ -419,6 +431,7 @@ fn kesoi_igazitas(
     min_meret: (i32, i32),
     kijelzok: &[Kijelzo],
     alkalmazott_hely: Option<(i32, i32)>,
+    alkalmazott_meret: Option<(i32, i32)>,
 ) {
     let elmozditott = matches!(
         (ablak.fizikai_hely(), alkalmazott_hely),
@@ -440,12 +453,17 @@ fn kesoi_igazitas(
     if mentett.meret.is_some() && meret.is_none() {
         return;
     }
-    if let Some(meret) = meret.filter(|meret| Some(*meret) != mentett.meret) {
+    let atmeretezett = felhasznalo_atmeretezett(ablak, alkalmazott_meret);
+    if let Some(meret) = meret.filter(|meret| !atmeretezett && Some(*meret) != mentett.meret) {
         ablak.meretez(meret.0, meret.1);
     }
-    let szel = meret
-        .map(|meret| meret.0)
-        .unwrap_or_else(|| ablak.meret().0);
+    let szel = if atmeretezett {
+        ablak.meret().0
+    } else {
+        meret
+            .map(|meret| meret.0)
+            .unwrap_or_else(|| ablak.meret().0)
+    };
     if let Some(hely) = hely {
         let beallitott = igazit_hely(hely, szel, cel, kijelzok);
         if beallitott != hely {
@@ -459,7 +477,7 @@ fn elso_alkalmazas(
     mentett: Mentett,
     min_meret: (i32, i32),
     kijelzok: &[Kijelzo],
-) -> (Option<Mentett>, Option<(i32, i32)>) {
+) -> ElsoEredmeny {
     let kijelzore_var = kijelzok.is_empty()
         && (mentett.hely.is_some()
             || mentett.regi_hely.is_some()
@@ -468,8 +486,52 @@ fn elso_alkalmazas(
         maximalizalt: mentett.maximalizalt && !kijelzore_var,
         ..mentett
     };
-    let alkalmazott_hely = alkalmaz_kijelzokkel(ablak, most, min_meret, kijelzok);
-    (kijelzore_var.then_some(mentett), alkalmazott_hely)
+    let (alkalmazott_hely, alkalmazott_meret) =
+        alkalmaz_kijelzokkel(ablak, most, min_meret, kijelzok);
+    (
+        kijelzore_var.then_some(mentett),
+        alkalmazott_hely,
+        alkalmazott_meret,
+    )
+}
+
+/// A kijelzők listájának megérkezése a várakozás után: a közbeni átméretezés
+/// csak a méretet védi, a mentett hely és nagyra nyitás ilyenkor is érvénybe lép.
+fn kijelzo_megerkezett(
+    ablak: &impl Ablakfelulet,
+    mentett: Mentett,
+    min_meret: (i32, i32),
+    kijelzok: &[Kijelzo],
+    alkalmazott_meret: Option<(i32, i32)>,
+) -> HelyEsMeret {
+    if ablak.nagyra_nyitott() {
+        return (None, alkalmazott_meret);
+    }
+    if felhasznalo_atmeretezett(ablak, alkalmazott_meret) {
+        let hely = helye(mentett, kijelzok);
+        let cel = hely
+            .and_then(|h| cel_kijelzo(h, kijelzok))
+            .or_else(|| kijelzok.first());
+        let mut alkalmazott_hely = None;
+        if let (Some(hely), Some(cel)) = (hely, cel) {
+            let beallitott = igazit_hely(hely, ablak.meret().0, cel, kijelzok);
+            ablak.helyez(beallitott.0, beallitott.1);
+            alkalmazott_hely = Some(beallitott);
+        }
+        if mentett.maximalizalt {
+            ablak.nagyra_nyit();
+        }
+        return (alkalmazott_hely, Some(ablak.meret()));
+    }
+    alkalmaz_kijelzokkel(ablak, mentett, min_meret, kijelzok)
+}
+
+/// A kijelzők listája a várakozás végéig üres maradt: a mentett nagyra nyitott
+/// állapot ilyenkor is érvénybe lép, a közbeni átméretezés csak a méretet védi.
+fn varakozas_vege(ablak: &impl Ablakfelulet, mentett: Mentett) {
+    if mentett.maximalizalt {
+        ablak.nagyra_nyit();
+    }
 }
 
 fn varasi_hatar(mentett: Mentett) -> u32 {
@@ -509,14 +571,13 @@ pub(crate) fn olvasas_indit(gyorstar: &Path) -> Olvasas {
     Olvasas(mentett_be, terulet_be)
 }
 
-fn elso_esemeny(
-    app: &AppWindow,
-    mentett: Mentett,
-    teruletek: &[TeruletPar],
-) -> (bool, bool, Option<(i32, i32)>) {
+fn elso_esemeny(app: &AppWindow, mentett: Mentett, teruletek: &[TeruletPar]) -> EsemenyEredmeny {
     let kijelzok = hasznalhato_hozzaad(app.window().kijelzok(), teruletek);
-    let (varo, hely) = elso_alkalmazas(app.window(), mentett, app_min_meret(app), &kijelzok);
-    (varo.is_none(), varo.is_some(), hely)
+    let (varo, hely, meret) = elso_alkalmazas(app.window(), mentett, app_min_meret(app), &kijelzok);
+    // alkalmazott méret nélkül is rögzítjük a mostani méretet, hogy a késői
+    // kijelzők adata a felhasználó új méretét észrevegye
+    let meret = Some(meret.unwrap_or_else(|| app.window().meret()));
+    (varo.is_none(), varo.is_some(), hely, meret)
 }
 
 pub(crate) fn visszaallit(app: &AppWindow, olvasas: Olvasas) -> Option<Rc<slint::Timer>> {
@@ -535,11 +596,16 @@ pub(crate) fn visszaallit(app: &AppWindow, olvasas: Olvasas) -> Option<Rc<slint:
         Err(mpsc::TryRecvError::Disconnected) => terulet_kesz = true,
         Err(mpsc::TryRecvError::Empty) => {}
     }
-    let (mut alkalmazva, mut kijelzore_var, mut alkalmazott_hely) = (false, false, None);
+    let (mut alkalmazva, mut kijelzore_var, mut alkalmazott_hely, mut alkalmazott_meret) =
+        (false, false, None, None);
     let mut kesoi_kesz = false;
     if let Some(ertek) = mentett {
-        (alkalmazva, kijelzore_var, alkalmazott_hely) =
-            elso_esemeny(app, ertek, teruletek.as_deref().unwrap_or(&[]));
+        (
+            alkalmazva,
+            kijelzore_var,
+            alkalmazott_hely,
+            alkalmazott_meret,
+        ) = elso_esemeny(app, ertek, teruletek.as_deref().unwrap_or(&[]));
         kesoi_kesz = teruletek.is_some();
         if alkalmazva && kesoi_kesz {
             return None;
@@ -589,8 +655,12 @@ pub(crate) fn visszaallit(app: &AppWindow, olvasas: Olvasas) -> Option<Rc<slint:
                 return;
             };
             if !alkalmazva && !kijelzore_var {
-                (alkalmazva, kijelzore_var, alkalmazott_hely) =
-                    elso_esemeny(&app, ertek, teruletek.as_deref().unwrap_or(&[]));
+                (
+                    alkalmazva,
+                    kijelzore_var,
+                    alkalmazott_hely,
+                    alkalmazott_meret,
+                ) = elso_esemeny(&app, ertek, teruletek.as_deref().unwrap_or(&[]));
                 kesoi_kesz = teruletek.is_some();
             } else if kijelzore_var {
                 let kijelzok = hasznalhato_hozzaad(
@@ -598,17 +668,15 @@ pub(crate) fn visszaallit(app: &AppWindow, olvasas: Olvasas) -> Option<Rc<slint:
                     teruletek.as_deref().unwrap_or(&[]),
                 );
                 if !kijelzok.is_empty() {
-                    if !app.window().nagyra_nyitott() {
-                        alkalmazott_hely = alkalmaz_kijelzokkel(
-                            app.window(),
-                            ertek,
-                            app_min_meret(&app),
-                            &kijelzok,
-                        );
-                        kesoi_kesz = teruletek.is_some();
-                    } else {
-                        kesoi_kesz = true;
-                    }
+                    let atmeretezett = felhasznalo_atmeretezett(app.window(), alkalmazott_meret);
+                    (alkalmazott_hely, alkalmazott_meret) = kijelzo_megerkezett(
+                        app.window(),
+                        ertek,
+                        app_min_meret(&app),
+                        &kijelzok,
+                        alkalmazott_meret,
+                    );
+                    kesoi_kesz = teruletek.is_some() || atmeretezett;
                     alkalmazva = true;
                     kijelzore_var = false;
                 } else {
@@ -619,9 +687,7 @@ pub(crate) fn visszaallit(app: &AppWindow, olvasas: Olvasas) -> Option<Rc<slint:
                         }
                     }
                     if varas_lepes >= varasi_hatar(ertek) {
-                        if ertek.maximalizalt {
-                            app.window().nagyra_nyit();
-                        }
+                        varakozas_vege(app.window(), ertek);
                         alkalmazva = true;
                         kijelzore_var = false;
                     }
@@ -636,6 +702,7 @@ pub(crate) fn visszaallit(app: &AppWindow, olvasas: Olvasas) -> Option<Rc<slint:
                         app_min_meret(&app),
                         &kijelzok,
                         alkalmazott_hely,
+                        alkalmazott_meret,
                     );
                 }
                 kesoi_kesz = true;
@@ -673,8 +740,7 @@ fn mentendo(ablak: &impl Ablakfelulet) -> Vec<(&'static str, TaroltErtek)> {
         .collect()
 }
 
-/// Beköti a főablak bezárási kérését: elrejtés előtt sorba teszi a geometria mentését,
-/// hogy az X / tálcáról zárás utáni elrejtés ne írja felül az állapotot.
+/// Beköti a bezárási kérést: elrejtés előtt sorba teszi a geometria mentését.
 pub(crate) fn bekot_bezaras(
     app: &AppWindow,
     oldalsav_kezelo: &Rc<std::cell::RefCell<crate::felulet::oldalsav_felulet::OldalsavKezelo>>,
@@ -714,7 +780,6 @@ pub(crate) fn ment_kilepes_elott(
     mentve.set(true);
 }
 
-/// Kilépéskor a beállításíró háttérszálán menti a geometriát, és megvárja az írást.
 pub(crate) fn ment(ablak: &impl Ablakfelulet, iro: Option<&BeallitasIro>) {
     let Some(iro) = iro else {
         return;

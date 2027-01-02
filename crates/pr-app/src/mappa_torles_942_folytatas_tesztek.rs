@@ -19,7 +19,7 @@ fn belyeg_utja(gyorstar: &Path, kep: &Path) -> Result<std::path::PathBuf, String
 }
 
 #[test]
-fn a_helyi_frissites_a_cel_mappat_a_fomenu_a_teljes_konyvtarat_olvassa_ujra() -> Eredmeny942 {
+fn mappa_l5_a_fomenubeli_frissites_megtartja_a_megnyitott_mappa_belyegeit_1083() -> Eredmeny942 {
     let gyoker = keptar("942-celzott-frissites", &["2025-tel", "2026-nyar"])?;
     let gyorstar = TesztGyorstar::uj("942-celzott-frissites-adat")?;
     let kuka = TesztGyorstar::uj("942-celzott-frissites-kuka")?;
@@ -74,11 +74,14 @@ fn a_helyi_frissites_a_cel_mappat_a_fomenu_a_teljes_konyvtarat_olvassa_ujra() ->
     std::fs::write(&gyokeri, b"hibas").map_err(hibaszoveg)?;
     std::fs::write(&masik, b"masik-szemet").map_err(hibaszoveg)?;
     proba.fomenubol("refresh-thumbnails")?;
-    proba.var("a főmenü az új mappát is beolvassa", |p| {
-        p.foto_utak().contains(&belso_kep)
-            && p.foto_utak().contains(&uj)
-            && std::fs::read(&gyokeri).is_ok_and(|adat| image::load_from_memory(&adat).is_ok())
-    })?;
+    proba.var(
+        "a főmenü az új mappát is beolvassa, a nyitott bélyeg változatlan",
+        |p| {
+            p.foto_utak().contains(&belso_kep)
+                && p.foto_utak().contains(&uj)
+                && std::fs::read(&gyokeri).is_ok_and(|adat| adat == b"hibas")
+        },
+    )?;
     assert_eq!(std::fs::read(&masik).map_err(hibaszoveg)?, b"masik-szemet");
     Ok(())
 }
