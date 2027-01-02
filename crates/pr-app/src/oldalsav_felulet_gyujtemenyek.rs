@@ -25,7 +25,6 @@ use crate::{GyujtemenyAllapot, GyujtemenyParbeszedFajta, HelyiMenuAllapot, Hibas
 
 #[path = "gyujtemeny_iro.rs"]
 pub(crate) mod iro;
-pub(crate) use iro::exportaltakat_egyesit;
 use iro::{Besorolas, Besorolva, GyujtemenyIro, Utana};
 
 #[path = "gyujtemeny_kovetes.rs"]
@@ -291,23 +290,14 @@ impl OldalsavKezelo {
         if self.rejtett_mappa(app, &mappa) == rejt {
             return;
         }
+        let uj = match rejt {
+            true => HIDDEN_FOLDERS_CATEGORY,
+            false => MAPPAK_A_LEMEZEN,
+        };
         app.global::<GyujtemenyAllapot>().set_hiba("".into());
-        if !rejt && self.modell.elerhetetlen_e(&mappa) {
-            lecsatolt_megjelenites_uzenet(app);
-            return;
-        }
         if rejt {
             self.azonnal_elrejt(app, std::slice::from_ref(&mappa));
         }
-        self.mappat_besorol_rejtessel(mappa, rejt);
-    }
-
-    fn mappat_besorol_rejtessel(&mut self, mappa: String, rejt: bool) {
-        let uj = if rejt {
-            HIDDEN_FOLDERS_CATEGORY
-        } else {
-            MAPPAK_A_LEMEZEN
-        };
         self.besorolast_kuld(vec![mappa], Some(uj.to_owned()), Utana::Semmi);
     }
 
@@ -395,11 +385,11 @@ impl OldalsavKezelo {
             }
             MenuMuvelet::Torles => self.torlest_kerdez(app, nev),
             MenuMuvelet::Elrejtes => {
-                if rejtett && self.modell.elerhetetlen_e(&mappa) {
-                    lecsatolt_megjelenites_uzenet(app);
-                    return;
-                }
-                self.mappat_besorol_rejtessel(mappa, !rejtett);
+                let uj = match rejtett {
+                    true => MAPPAK_A_LEMEZEN,
+                    false => HIDDEN_FOLDERS_CATEGORY,
+                };
+                self.besorolast_kuld(vec![mappa], Some(uj.to_owned()), Utana::Semmi);
             }
         }
     }
@@ -634,6 +624,17 @@ impl OldalsavKezelo {
     }
 
     fn besorolast_atvesz(&mut self, app: &AppWindow, eredmeny: Besorolva) -> bool {
+        // PicasaPy `offline-unhide`: tájékoztatás, nem hiba; a mappa rejtve marad (#1083)
+        if eredmeny
+            .lecsatolt
+            .iter()
+            .any(|ut| self.rejtett_mappa(app, ut))
+        {
+            let sav = app.global::<HibasavAllapot>();
+            let uzenet = "A mappa nem jeleníthető meg újra, amíg nem érhető el (például lecsatolt meghajtó). A mappa rejtett marad.";
+            sav.set_ertesites_szoveg(uzenet.into());
+            sav.set_szoveg(uzenet.into());
+        }
         if let Some(hiba) = &eredmeny.hiba {
             crate::naplo(&format!("gyujtemeny-besorolasi hiba: {hiba}"));
             // az elrejtés és a megjelenítés írási hibájánál a PicasaPy saját mondata áll
@@ -649,18 +650,8 @@ impl OldalsavKezelo {
                     .iter()
                     .any(|ut| self.rejtett_mappa(app, ut))
             {
-                if eredmeny
-                    .sikertelen
-                    .iter()
-                    .any(|ut| eredmeny.nem_elerheto.contains(ut) || self.modell.elerhetetlen_e(ut))
-                {
-                    lecsatolt_megjelenites_uzenet(app);
-                } else {
-                    sav.set_ertesites_szoveg(Default::default());
-                    sav.set_szoveg("A mappát nem sikerült újra megjeleníteni, mert a .picasa.ini fájlja nem írható. A mappa rejtett marad.".into());
-                }
+                sav.set_szoveg("A mappát nem sikerült újra megjeleníteni, mert a .picasa.ini fájlja nem írható. A mappa rejtett marad.".into());
             } else {
-                sav.set_ertesites_szoveg(Default::default());
                 sav.set_szoveg(hiba.as_str().into());
             }
         }
@@ -761,12 +752,27 @@ impl OldalsavKezelo {
     }
 }
 
-/// A PicasaPy `offline-unhide` üzenete (`picasapy_hu.ts`, #4597, #1261).
-fn lecsatolt_megjelenites_uzenet(app: &AppWindow) {
-    let uzenet = "A mappa nem jeleníthető meg újra, amíg nem érhető el (például lecsatolt meghajtó). A mappa rejtett marad.";
-    let sav = app.global::<HibasavAllapot>();
-    sav.set_ertesites_szoveg(uzenet.into());
-    sav.set_szoveg(uzenet.into());
+/// Az „Exportált képek” sorai a nyilvántartott exportcélok (PicasaPy `exportedFolders`); a mappa
+/// besorolása csak a helyi menü pipájához kell.
+pub(crate) fn exportaltakat_egyesit(app: &AppWindow) {
+    let allapot = app.global::<ProjektAllapot>();
+    let besorolt: Vec<ExportaltMappa> = allapot.get_besorolt().iter().collect();
+    let sorok: Vec<ExportaltMappa> = allapot
+        .get_nyilvantartott()
+        .iter()
+        .map(|sor| ExportaltMappa {
+            // a listában nem álló mappa besorolása a nyilvántartott soré (#904)
+            kategoria: besorolt
+                .iter()
+                .find(|b| b.ut == sor.ut)
+                .map(|b| b.kategoria.clone())
+                .unwrap_or_else(|| sor.kategoria.clone()),
+            ..sor
+        })
+        .collect();
+    if !allapot.get_mappak().iter().eq(sorok.iter().cloned()) {
+        allapot.set_mappak(ModelRc::new(VecModel::from(sorok)));
+    }
 }
 
 /// A PicasaPy `hidden-move` üzenete (`picasapy_hu.ts`).
