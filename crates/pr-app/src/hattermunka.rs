@@ -62,12 +62,10 @@ pub(super) struct MunkaHelyzet {
     pub(super) poszter_keszul: bool,
     /// A kollázs készítése fut, a fény sáv forrása (#967).
     pub(super) kollazs_keszul: bool,
-    /// A képek exportja fut (#967).
+    /// A képek exportja vagy a weboldal készítése fut (#967).
     pub(super) exportalas: bool,
     /// Képek importja fut (#967).
     pub(super) importalas: bool,
-    /// Mappák áthelyezése fut (#967).
-    pub(super) mappa_athelyezes: bool,
     /// Kötegelt szerkesztés vár vagy fut (#967).
     pub(super) csoportos_szerkesztes: bool,
     /// A duplikátumkeresés fut (#967).
@@ -142,7 +140,6 @@ impl Hatterjelzo {
             || helyzet.kollazs_keszul
             || helyzet.exportalas
             || helyzet.importalas
-            || helyzet.mappa_athelyezes
             || helyzet.csoportos_szerkesztes
             || helyzet.duplikatumkereses
             || helyzet.kep_mentes;
@@ -318,7 +315,7 @@ mod sav_tesztek {
     /// csendidő letelte után visszatér (#967).
     #[test]
     fn minden_forras_savot_ad_es_a_csend_utan_visszater() {
-        let forrasok: [fn(&mut MunkaHelyzet); 16] = [
+        let forrasok: [fn(&mut MunkaHelyzet); 15] = [
             |h| h.mappak_toltese = true,
             |h| h.indulo_betoltes = true,
             |h| h.modositott_mappak = true,
@@ -331,7 +328,6 @@ mod sav_tesztek {
             |h| h.kollazs_keszul = true,
             |h| h.exportalas = true,
             |h| h.importalas = true,
-            |h| h.mappa_athelyezes = true,
             |h| h.csoportos_szerkesztes = true,
             |h| h.duplikatumkereses = true,
             |h| h.kep_mentes = true,

@@ -210,6 +210,14 @@ fn a_fenycsik_a_hianyzo_hattermunkakat_es_az_indulast_is_koveti() -> Result<(), 
     })? {
         hianyzo.push("exportálás");
     }
+    if !feny_forras(&mut proba, "weboldal készítése", |proba, fut| {
+        proba
+            .app
+            .global::<crate::WebExportAllapot>()
+            .set_futasban(fut);
+    })? {
+        hianyzo.push("weboldal készítése");
+    }
     if !feny_forras(&mut proba, "kollázs készítése", |proba, fut| {
         proba.app.set_kollazs_keszul(fut);
     })? {
@@ -329,7 +337,8 @@ fn a_fenycsik_a_hianyzo_hattermunkakat_es_az_indulast_is_koveti() -> Result<(), 
     .join()
     .map_err(|_| "a mentés próbaszála összeomlott".to_owned())??;
 
-    // Valódi mappaáthelyezés (athelyezes_felulet_mappa)
+    // A PicasaPy `moveFolder` nem jelentkezik be a foglaltság-nyilvántartásba, ezért a mappa
+    // áthelyezése és a célmappa választása közben itt sincs fénycsík
     std::thread::spawn(|| -> Result<(), String> {
         let (mut a_proba, a_tar, a_forras) = valodi_mentes_pad("967-mappa-valodi")?;
         let cel_szulo = a_tar.mappa("cel_szulo")?;
@@ -364,13 +373,24 @@ fn a_fenycsik_a_hianyzo_hattermunkakat_es_az_indulast_is_koveti() -> Result<(), 
             lep(&mut a_proba);
             std::thread::sleep(Duration::from_millis(10));
         }
-        feny_felvillan(&mut a_proba, "valódi mappaáthelyezés")?;
+        let veg = Instant::now() + Duration::from_millis(600);
+        while Instant::now() < veg {
+            lep(&mut a_proba);
+            assert!(
+                !a_proba.app.global::<KeptalcaAllapot>().get_hatter_munka(),
+                "a mappa áthelyezése nem adhat fénycsíkot"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
         let _ = a_enged_ki.send(());
-        feny_eltunik(&mut a_proba, "valódi mappaáthelyezés")?;
-        assert!(
-            cel_szulo.join("Nyári képek").is_dir(),
-            "a valódi mappaáthelyezés nem mozgatta át a mappát"
-        );
+        let hatar = Instant::now() + Duration::from_secs(10);
+        while !cel_szulo.join("Nyári képek").is_dir() {
+            if Instant::now() >= hatar {
+                return Err("a valódi mappaáthelyezés nem mozgatta át a mappát".into());
+            }
+            lep(&mut a_proba);
+            std::thread::sleep(Duration::from_millis(10));
+        }
         Ok(())
     })
     .join()
