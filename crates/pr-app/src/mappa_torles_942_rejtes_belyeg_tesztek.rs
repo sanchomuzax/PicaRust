@@ -252,6 +252,7 @@ fn utoatvetel_942_megjelenites_utan_azonnal_ujra_elrejtheto() -> Eredmeny942 {
         sikeres: vec![mappa.clone()],
         rejtve_maradt: Vec::new(),
         sikertelen: Vec::new(),
+        lecsatolt: Vec::new(),
         kategoria: Some("Folders on Disk".to_owned()),
         utana: Utana::Semmi,
         kesz: Instant::now(),
@@ -588,6 +589,7 @@ fn a_kategoria_nelkuli_besorolas_a_fuggo_rejtest_nem_torli_1105() {
         sikeres: vec![cel.to_string_lossy().into_owned()],
         rejtve_maradt: Vec::new(),
         sikertelen: Vec::new(),
+        lecsatolt: Vec::new(),
         kategoria: None,
         utana: Utana::Semmi,
         kesz: Instant::now(),
@@ -701,5 +703,66 @@ fn mappa_l5_a_valodi_albumvaltas_utan_a_rejtett_mappa_rejtve_marad_1083() -> Ere
         assert_eq!(proba.mappak(), ["2026-nyar"]);
         assert_eq!(proba.lathato(), 1);
     }
+    Ok(())
+}
+
+/// PicasaPy `offline-unhide` (#1083): a rejtett, éppen lecsatolt mappa megjelenítése
+/// tájékoztató mondatot ad, a mappa rejtve marad, az ini és a függő lista nem változik.
+#[test]
+fn a_lecsatolt_rejtett_mappa_megjelenitese_tajekoztatast_ad_1083() -> Eredmeny942 {
+    let gyoker = keptar("1083-lecsatolt-rejtett", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("1083-lecsatolt-rejtett-adat")?;
+    let kuka = TesztGyorstar::uj("1083-lecsatolt-rejtett-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két kép", |p| p.lathato() == 2)?;
+    proba.valaszd_a_mappat("2025-tel")?;
+    proba.fomenubol("menuFolderHide")?;
+    let ini = gyoker.0.join("2025-tel").join(".picasa.ini");
+    let fajl = ini.clone();
+    proba.var("a mappa elrejtve", move |p| {
+        p.mappak() == ["2026-nyar"]
+            && std::fs::read_to_string(&fajl)
+                .is_ok_and(|szoveg| szoveg.contains("P2category=Hidden Folders"))
+    })?;
+    proba
+        .app
+        .invoke_nezet_menu_valasztva("menuViewHidden".into());
+    proba.var("a rejtett mappa a listán", |p| {
+        p.mappak() == ["2025-tel", "2026-nyar"]
+    })?;
+    proba.valaszd_a_mappat("2025-tel")?;
+
+    // a meghajtó lecsatolva: a mappa eltűnik, az ini a helyén maradna, ha elérhető lenne
+    // a figyelő közben eltávolítaná a sort, és a menü már nem erre a mappára szólna: a zár
+    // megvárja a futó lépését, és amíg él, újat nem enged
+    let jelzo = std::sync::Arc::clone(&proba.kezelo.figyelo_olvasas);
+    let _figyelo_all = jelzo.athelyezes_zar();
+    let ini_elotte = std::fs::read(&ini).map_err(hibaszoveg)?;
+    let lecsatolt = kuka.0.join("2025-tel-lecsatolva");
+    crate::lomtar::atnevez_kivarva(&gyoker.0.join("2025-tel"), &lecsatolt).map_err(hibaszoveg)?;
+    let fuggo_elotte = crate::rejtett_mappak_pending::olvas(&gyorstar.0).map_err(hibaszoveg)?;
+    proba.app.global::<HibasavAllapot>().set_szoveg("".into());
+
+    proba.fomenubol("menuFolderShow")?;
+    let mondat = "A mappa nem jeleníthető meg újra, amíg nem érhető el (például lecsatolt \
+                  meghajtó). A mappa rejtett marad.";
+    proba.var("a tájékoztató mondat", move |p| {
+        let sav = p.app.global::<HibasavAllapot>();
+        sav.get_szoveg() == mondat && sav.get_ertesites_szoveg() == mondat
+    })?;
+    assert_eq!(
+        std::fs::read(lecsatolt.join(".picasa.ini")).map_err(hibaszoveg)?,
+        ini_elotte,
+        "az ini nem változhat"
+    );
+    assert_eq!(
+        crate::rejtett_mappak_pending::olvas(&gyorstar.0).map_err(hibaszoveg)?,
+        fuggo_elotte,
+        "a függő lista nem változhat"
+    );
+    assert!(
+        !proba.fomenu_tiltott("menuFolderShow")?,
+        "a mappa rejtve maradt, a Megjelenítés tétel él"
+    );
     Ok(())
 }

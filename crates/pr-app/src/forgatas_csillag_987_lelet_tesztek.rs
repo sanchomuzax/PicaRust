@@ -690,17 +690,15 @@ fn diavetites_alatt_a_csillag_es_a_forgatas_lemezre_irodik() -> Eredmeny {
     })?;
     nyom(&mut k.proba, " ");
     let _ = ablakkep(&k.proba)?;
-    // a mappafigyelő késve érkező régi beolvasása lassú gépen a kiinduló csillagot is átállítja,
-    // ezért a kattintás előtt megvárjuk, hogy két másodpercig ne változzon
-    let csillagos = |p: &Proba| p.app.global::<DiavetitesAllapot>().get_csillagos();
-    let allas = std::cell::Cell::new((csillagos(&k.proba), Instant::now()));
+    // a mappafigyelő késve érkező régi beolvasása lassú gépen visszateheti a csillagot. A kattintás
+    // a rács állapotából indul, ezért azt várjuk meg, hogy ott két másodpercig ne legyen csillag.
+    let kep = mappa.join("a.jpg");
+    let mut nincs_ota = None;
     var(&mut k.proba, "a csillag megnyugszik", |p| {
-        if allas.get().0 != csillagos(p) {
-            allas.set((csillagos(p), Instant::now()));
-        }
-        allas.get().1.elapsed() >= Duration::from_secs(2)
+        let nincs = !p.kezelo.allapot.borrow().csillag_e(&kep);
+        nincs_ota = nincs.then(|| nincs_ota.unwrap_or_else(Instant::now));
+        nincs_ota.is_some_and(|ota: Instant| ota.elapsed() >= Duration::from_secs(2))
     })?;
-    let elotte = allas.get().0;
     let (cx, cy) = gomb("slideshowStarButton")?;
     // csak a kattintás utáni hiba számít, egy korábbi üzenet nem
     k.proba.app.global::<HibasavAllapot>().set_szoveg("".into());
@@ -711,9 +709,8 @@ fn diavetites_alatt_a_csillag_es_a_forgatas_lemezre_irodik() -> Eredmeny {
             .get_szoveg()
             .contains(".picasa.ini")
     })?;
-    assert_eq!(
-        csillagos(&k.proba),
-        elotte,
+    assert!(
+        !k.proba.app.global::<DiavetitesAllapot>().get_csillagos(),
         "a hiba visszaállítja a csillagot, sáv: {:?}",
         k.proba.app.global::<HibasavAllapot>().get_szoveg()
     );

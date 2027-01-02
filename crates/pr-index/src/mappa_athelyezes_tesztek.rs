@@ -119,3 +119,40 @@ fn az_uj_helyen_maradt_elavult_sor_nem_akadaly() -> Eredmeny {
     assert_eq!(index.mappak()?.len(), 1);
     Ok(())
 }
+
+/// PicasaPy `test_folder_rename_4482.py` (#1083): a nagybetűs mappa átnevezésekor a mellette álló
+/// kisbetűs mappa fájljai és indexsorai érintetlenek, a kis- és nagybetű nem ugyanaz.
+#[cfg(unix)]
+#[test]
+fn a_nagybetus_mappa_atnevezesekor_a_kisbetus_erintetlen_1083() -> Eredmeny {
+    let ideiglenes = TesztMappa::uj("alma-alma")?;
+    let gyoker = ideiglenes.0.as_path();
+    let nagy = gyoker.join("Alma");
+    let kicsi = gyoker.join("alma");
+    let uj = gyoker.join("Korte");
+    fs::create_dir_all(&nagy)?;
+    fs::create_dir_all(&kicsi)?;
+    fs::write(nagy.join("a.jpg"), b"nagy")?;
+    fs::write(kicsi.join("b.jpg"), b"kicsi")?;
+    let mut index = Index::megnyit(&gyoker.join("index.sqlite"))?;
+    index.frissit(&[mappa(&nagy, "a.jpg"), mappa(&kicsi, "b.jpg")])?;
+
+    fs::rename(&nagy, &uj)?;
+    assert_eq!(index.mappat_athelyez(&nagy, &uj)?, 1);
+
+    assert_eq!(fs::read(kicsi.join("b.jpg"))?, b"kicsi");
+    assert_eq!(fs::read(uj.join("a.jpg"))?, b"nagy");
+    assert_eq!(kepek(&index, &kicsi)?, [kicsi.join("b.jpg")]);
+    assert_eq!(kepek(&index, &uj)?, [uj.join("a.jpg")]);
+    let mappak: Vec<PathBuf> = index.mappak()?.into_iter().map(|sor| sor.ut).collect();
+    assert!(
+        mappak.contains(&kicsi),
+        "a kisbetűs mappa sora megmarad: {mappak:?}"
+    );
+    assert!(mappak.contains(&uj), "az új mappa sora megvan: {mappak:?}");
+    assert!(
+        !mappak.contains(&nagy),
+        "a régi mappa sora átíródott: {mappak:?}"
+    );
+    Ok(())
+}
