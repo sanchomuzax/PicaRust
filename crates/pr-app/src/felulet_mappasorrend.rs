@@ -48,7 +48,13 @@ impl Kezelo {
             return;
         }
         let (allapot, oldalsav) = (&self.allapot, &self.oldalsav_kezelo);
-        super::oldalsav_felulet::nezet_menu_valasztas(app, allapot, oldalsav, azonosito);
+        super::oldalsav_felulet::nezet_menu_valasztas(
+            app,
+            allapot,
+            oldalsav,
+            &self.felulet_ki,
+            azonosito,
+        );
         // új rendezés választásakor a betöltés végéig váró régi horgony elvész (#1112)
         if matches!(self.racs_sorrend, RacsSorrend::SorraVar(_)) {
             self.racs_sorrend = RacsSorrend::SorraVar(None);
