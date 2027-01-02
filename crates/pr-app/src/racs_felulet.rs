@@ -709,8 +709,7 @@ impl Kezelo {
         }
         let mappa = self.allapot.borrow().mappa_index_ut(&ut);
         if let Some(mappa) = mappa {
-            self.kijeloles.mappa_valtas();
-            self.kijeloles_frissites(app);
+            self.regi_kijeloles_elengedese(app, mappa);
             self.valassz_mappat(app, mappa);
         } else if uresen_is_nyit {
             self.kijeloles.mappa_valtas();
