@@ -322,12 +322,15 @@ pub(super) fn albumfrissites_kuldese(
     valtozott: bool,
     ki: &Sender<Eredmeny>,
 ) -> Option<()> {
+    // az eltűnt gyökerek mérése megelőzi az első üzenetet: aki arra vár, annak a későbbi
+    // törlése már nem kerülhet az első, csak rögzítő mérésbe (#1261)
+    let eltunt = elerhetetlen.eltunt_frissites(Instant::now());
     // a jelölés a meghajtó visszatérésekor magától eltűnik, képváltozás nélkül is (#1021)
     if let Some(lista) = elerhetetlen.frissites(mappak, Instant::now()) {
         ki.send(Eredmeny::ElerhetetlenMappak(lista)).ok()?;
     }
     // az eltűnt figyelt gyökér külön eredményben megy a felületre (#1261)
-    if let Some(ujak) = elerhetetlen.eltunt_frissites(Instant::now()) {
+    if let Some(ujak) = eltunt {
         if !ujak.is_empty() {
             ki.send(Eredmeny::EltuntFigyeltGyokerek(ujak)).ok()?;
         }
