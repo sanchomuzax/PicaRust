@@ -624,6 +624,17 @@ impl OldalsavKezelo {
     }
 
     fn besorolast_atvesz(&mut self, app: &AppWindow, eredmeny: Besorolva) -> bool {
+        // PicasaPy `offline-unhide`: tájékoztatás, nem hiba; a mappa rejtve marad (#1083)
+        if eredmeny
+            .lecsatolt
+            .iter()
+            .any(|ut| self.rejtett_mappa(app, ut))
+        {
+            let sav = app.global::<HibasavAllapot>();
+            let uzenet = "A mappa nem jeleníthető meg újra, amíg nem érhető el (például lecsatolt meghajtó). A mappa rejtett marad.";
+            sav.set_ertesites_szoveg(uzenet.into());
+            sav.set_szoveg(uzenet.into());
+        }
         if let Some(hiba) = &eredmeny.hiba {
             crate::naplo(&format!("gyujtemeny-besorolasi hiba: {hiba}"));
             // az elrejtés és a megjelenítés írási hibájánál a PicasaPy saját mondata áll

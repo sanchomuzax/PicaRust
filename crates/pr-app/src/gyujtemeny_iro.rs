@@ -56,6 +56,8 @@ pub(crate) struct Besorolva {
     pub(crate) rejtve_maradt: Vec<String>,
     /// Az írási hiba után is azonnal elrejtett mappák; később újrapróbáljuk.
     pub(crate) sikertelen: Vec<String>,
+    /// A megjelenítéskor éppen lecsatolt mappák: rejtve maradtak, ini nem íródott (#1083).
+    pub(crate) lecsatolt: Vec<String>,
     pub(crate) kategoria: Option<String>,
     pub(crate) utana: Utana,
     /// Az írások vége.
@@ -77,6 +79,7 @@ pub(super) fn ir(keres: Besorolas) -> Besorolva {
     let mut sikeres = Vec::new();
     let mut rejtve_maradt = Vec::new();
     let mut sikertelen = Vec::new();
+    let mut lecsatolt = Vec::new();
     let mut hiba = None;
     for mappa in keres.mappak {
         let ut = Path::new(&mappa);
@@ -86,6 +89,14 @@ pub(super) fn ir(keres: Besorolas) -> Besorolva {
             // PicasaPy: a lecsatolt mappa szó nélkül elrejtve látszik, az ini a visszatértekor
             // íródik (`set_folder_hidden(..., ini_pending=True)`)
             sikertelen.push(mappa);
+            continue;
+        }
+        let megjelenit = keres.utana == Utana::Semmi
+            && keres.kategoria.as_deref() == Some(FOLDERS_ON_DISK_CATEGORY);
+        if megjelenit && !ut.is_dir() {
+            // PicasaPy `offline-unhide`: a lecsatolt rejtett mappa nem jeleníthető meg, mert
+            // az ini-je nem írható; rejtve marad, a függő lista sem változik (#1083)
+            lecsatolt.push(mappa);
             continue;
         }
         // a leválasztott mappát nem hozzuk létre újra
@@ -112,6 +123,7 @@ pub(super) fn ir(keres: Besorolas) -> Besorolva {
         sikeres,
         rejtve_maradt,
         sikertelen,
+        lecsatolt,
         kategoria: keres.kategoria,
         utana: keres.utana,
         kesz: Instant::now(),

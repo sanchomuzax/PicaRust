@@ -8,6 +8,7 @@
 
 import { MenuAllapot } from "menusor.slint";
 import { SzovegMenuAllapot, SzovegMenuFogo } from "szovegmenu.slint";
+import { AthelyezesAllapot } from "athelyezes.slint";
 
 export global KeresoAllapot {
     in-out property <string> szoveg;
@@ -359,6 +360,10 @@ export component Keresosav inherits Rectangle {
                             esemeny.modifiers.alt, esemeny.modifiers.meta));
                 }
                 if (esemeny.text == Key.Escape) {
+                    if (AthelyezesAllapot.huzas) {
+                        AthelyezesAllapot.huzas-megszakitasa();
+                        return accept;
+                    }
                     KeresoAllapot.torles();
                     return accept;
                 }
