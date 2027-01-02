@@ -539,6 +539,7 @@ export component BeallitasokParbeszed inherits Rectangle {
                         nem-ures: cel-mezo.text != "";
                         visszavonhato: false;
                         csak-olvashato: true;
+                        fokuszban: cel-mezo.has-focus;
                         fokusz-kerve => {
                             BeallitasokAllapot.fokusz = 10;
                             cel-mezo.focus();

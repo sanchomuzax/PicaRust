@@ -194,7 +194,7 @@ pub(crate) fn kep_hurok_valtozok(
     let kov = (!utolso_e).then(|| &fotok[index + 1]);
     let elso = &fotok[0];
     let utolso = &fotok[fotok.len() - 1];
-    let kib_meret = ((foto.meret_bajtok as f64) / 1024.0).round() as u64;
+    let kib_meret = ((foto.meret_bajtok as f64) / 1024.0).round_ties_even() as u64;
     HashMap::from([
         ("itemNumber".to_owned(), (index + 1).to_string()),
         ("itemName".to_owned(), foto.nev.clone()),

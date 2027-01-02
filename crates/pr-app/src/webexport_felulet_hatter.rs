@@ -27,8 +27,8 @@ use crate::webexport_vedelem::{vedetten, Atmeneti};
 use crate::{AppWindow, WebExportAllapot};
 
 use super::{
-    ForrasPillanatkep, HatterUzenet, Kozos, TitokForras, KULCS_CELMAPPA, KULCS_FILM_TELJES,
-    KULCS_MERET, KULCS_SABLON_ID,
+    ElonezetAdat, ForrasPillanatkep, HatterCsatorna, HatterUzenet, Kozos, TitokForras,
+    KULCS_CELMAPPA, KULCS_FILM_TELJES, KULCS_MERET, KULCS_SABLON_ID,
 };
 
 pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> ForrasPillanatkep {
@@ -54,6 +54,7 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
                     let latszanak = app
                         .global::<RejtettJelszoAllapot>()
                         .get_rejtettek_latszanak();
+                    let zart = ok.modell.zart_mappak();
                     let bemenetek = felretett
                         .mappa_fotok(mappa_ut)
                         .into_iter()
@@ -61,6 +62,7 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
                             !ok.albumok
                                 .albumlista
                                 .rejtett_idorendben(&foto.ut, latszanak)
+                                && !foto.ut.parent().is_some_and(|sz| zart.contains(sz))
                         })
                         .map(|foto| MediaBemenet {
                             forras: foto.ut.clone(),
@@ -97,12 +99,16 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
                 let latszanak = app
                     .global::<RejtettJelszoAllapot>()
                     .get_rejtettek_latszanak();
+                let zart = ok.modell.zart_mappak();
                 let bemenetek = ok
                     .albumok
                     .albumlista
                     .tagok(token, latszanak)
                     .into_iter()
-                    .filter(|ut| !ok.albumok.albumlista.rejtett_idorendben(ut, latszanak))
+                    .filter(|ut| {
+                        !ok.albumok.albumlista.rejtett_idorendben(ut, latszanak)
+                            && !ut.parent().is_some_and(|sz| zart.contains(sz))
+                    })
                     .map(|ut| MediaBemenet {
                         forras: ut,
                         felirat: String::new(),
@@ -187,7 +193,11 @@ fn latszo_bemenetek(allapot: &Allapot, mappa: Option<usize>) -> Vec<MediaBemenet
 
 pub(super) fn indulo_betoltes_indit(k: &Rc<Kozos>, generacio: u64, mappa_nev: String) {
     let (ki, be) = mpsc::channel();
-    k.munkamenet.borrow_mut().csatornak.push(be);
+    k.munkamenet.borrow_mut().csatornak.push(HatterCsatorna {
+        ftp_fiok: false,
+        kapott: false,
+        vevo: be,
+    });
     let gyorstar = k.kornyezet.gyorstar.clone();
     let egyeni_mappa = k.kornyezet.egyeni_sablon_mappa.clone();
     let titok_forras = Arc::clone(&k.kornyezet.titok_forras);
@@ -197,15 +207,18 @@ pub(super) fn indulo_betoltes_indit(k: &Rc<Kozos>, generacio: u64, mappa_nev: St
         let mut egyeni_elonezetek = HashMap::new();
         for s in &sablonok {
             if let Some(ut) = &s.elonezet_ut {
-                if ut
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .is_some_and(|e| e.eq_ignore_ascii_case("png") || e.eq_ignore_ascii_case("jpg"))
-                {
-                    if let Ok(img) = image::open(ut) {
-                        let rgb = img.into_rgb8();
-                        let (sz, m) = rgb.dimensions();
-                        egyeni_elonezetek.insert(s.id.clone(), (sz, m, rgb.into_raw()));
+                if let Some(kiterj) = ut.extension().and_then(|e| e.to_str()) {
+                    if kiterj.eq_ignore_ascii_case("png") || kiterj.eq_ignore_ascii_case("jpg") {
+                        if let Ok(img) = image::open(ut) {
+                            let rgb = img.into_rgb8();
+                            let (sz, m) = rgb.dimensions();
+                            egyeni_elonezetek
+                                .insert(s.id.clone(), ElonezetAdat::Rgb(sz, m, rgb.into_raw()));
+                        }
+                    } else if kiterj.eq_ignore_ascii_case("svg") {
+                        if let Ok(bajtok) = std::fs::read(ut) {
+                            egyeni_elonezetek.insert(s.id.clone(), ElonezetAdat::Svg(bajtok));
+                        }
                     }
                 }
             }
@@ -297,7 +310,11 @@ pub(super) fn tallozas_indit(app: &AppWindow, k: &Rc<Kozos>) {
     let kiindulo = f.get_celmappa().to_string();
     let valaszto = Arc::clone(&k.kornyezet.mappa_valaszto);
     let (ki, be) = mpsc::channel();
-    k.munkamenet.borrow_mut().csatornak.push(be);
+    k.munkamenet.borrow_mut().csatornak.push(HatterCsatorna {
+        ftp_fiok: false,
+        kapott: false,
+        vevo: be,
+    });
     std::thread::spawn(move || {
         let eredmeny = valaszto(&kiindulo, "Válassza ki a célmappát…");
         let _ = ki.send(HatterUzenet::Tallozva(eredmeny));
@@ -351,7 +368,11 @@ pub(super) fn export_indit(app: &AppWindow, k: &Rc<Kozos>) {
     {
         let mut m = k.munkamenet.borrow_mut();
         m.megszakitas = Some(Arc::clone(&megszakitas));
-        m.csatornak.push(be);
+        m.csatornak.push(HatterCsatorna {
+            ftp_fiok: false,
+            kapott: false,
+            vevo: be,
+        });
     }
     f.set_futasban(true);
     f.set_haladas_kesz(0);
@@ -361,6 +382,8 @@ pub(super) fn export_indit(app: &AppWindow, k: &Rc<Kozos>) {
     let titok_forras = Arc::clone(&k.kornyezet.titok_forras);
     let ftp_port = k.kornyezet.ftp_port;
     let ftp_idotullepes = k.kornyezet.ftp_idotullepes;
+    #[cfg(test)]
+    let haladas_zsilip = k.kornyezet.haladas_zsilip.clone();
 
     std::thread::spawn(move || {
         let alap_beall = WebExportBeallitasok {
@@ -415,6 +438,8 @@ pub(super) fn export_indit(app: &AppWindow, k: &Rc<Kozos>) {
                 &beall,
                 &megszakitas,
                 &ki,
+                #[cfg(test)]
+                haladas_zsilip.as_deref(),
             )
         });
         let _ = ki.send(match eredmeny {
@@ -446,6 +471,7 @@ fn weboldalt_keszit(
     beall: &WebExportBeallitasok,
     megszakitas: &AtomicBool,
     ki: &mpsc::Sender<HatterUzenet>,
+    #[cfg(test)] haladas_zsilip: Option<&(dyn Fn() + Send + Sync)>,
 ) -> Result<(usize, Vec<String>), WebExportHiba> {
     let kep_j = kepek_elokeszitese(
         bemenetek,
@@ -455,6 +481,10 @@ fn weboldalt_keszit(
         megszakitas,
         &mut |kesz, osszes| {
             let _ = ki.send(HatterUzenet::Halad(kesz, osszes));
+            #[cfg(test)]
+            if let Some(zsilip) = haladas_zsilip {
+                zsilip();
+            }
         },
     )?;
     if kep_j.fotok.is_empty() {
@@ -526,6 +556,8 @@ fn ftp_hatter_futtatas(
         beall,
         megszakitas,
         ki,
+        #[cfg(test)]
+        None,
     ) {
         Ok((_, kihagyott)) => kihagyott,
         Err(hiba) => {
@@ -587,7 +619,11 @@ pub(super) fn ftp_mentes_indit(app: &AppWindow, k: &Rc<Kozos>) {
     let jelszo = f.get_ftp_fiok_jelszo().to_string();
     let titok_forras = Arc::clone(&k.kornyezet.titok_forras);
     let (ki, be) = mpsc::channel();
-    k.munkamenet.borrow_mut().csatornak.push(be);
+    k.munkamenet.borrow_mut().csatornak.push(HatterCsatorna {
+        ftp_fiok: true,
+        kapott: false,
+        vevo: be,
+    });
     std::thread::spawn(move || {
         let ini = IniBeallitasTar::uj(gyorstar);
         let titok = titok_forras();
@@ -631,9 +667,16 @@ pub(super) fn ftp_torles_indit(app: &AppWindow, k: &Rc<Kozos>) {
     if fiok_id.is_empty() {
         return;
     }
+    if std::mem::replace(&mut k.munkamenet.borrow_mut().ftp_mentes_fut, true) {
+        return;
+    }
     let titok_forras = Arc::clone(&k.kornyezet.titok_forras);
     let (ki, be) = mpsc::channel();
-    k.munkamenet.borrow_mut().csatornak.push(be);
+    k.munkamenet.borrow_mut().csatornak.push(HatterCsatorna {
+        ftp_fiok: true,
+        kapott: false,
+        vevo: be,
+    });
     std::thread::spawn(move || {
         let ini = IniBeallitasTar::uj(gyorstar);
         let titok = titok_forras();
@@ -647,4 +690,47 @@ pub(super) fn ftp_torles_indit(app: &AppWindow, k: &Rc<Kozos>) {
             hiba,
         });
     });
+}
+
+pub(super) fn kihagyott_szoveg(kihagyott: &[String]) -> String {
+    if kihagyott.is_empty() {
+        return String::new();
+    }
+    let mintak: Vec<&str> = kihagyott.iter().take(3).map(String::as_str).collect();
+    format!(
+        "Kihagyott képek ({}): {}",
+        kihagyott.len(),
+        mintak.join(", ")
+    )
+}
+
+pub(super) fn megjelenito_nev_es_leiras(sablon: &SablonInfo) -> (&str, &str) {
+    match sablon.id.as_str() {
+        "szurke" => (
+            "1. sablon, 2 oldalas, szürke háttér",
+            "Indexképoldal a teljes nagyságú képoldalhoz kapcsolva.",
+        ),
+        "fekete" => (
+            "2. sablon, 2 oldalas, fekete háttér",
+            "Indexképoldal a teljes nagyságú képoldalhoz kapcsolva.",
+        ),
+        "feher" => (
+            "3. sablon, 2 oldalas, fehér háttér",
+            "Indexképoldal a teljes nagyságú képoldalhoz kapcsolva.",
+        ),
+        "szurke-keret" => (
+            "4. sablon, 1 oldalas, szürke háttér",
+            "Görgethető indexképek baloldalt, teljes méretű kép jobboldalt",
+        ),
+        "fekete-keret" => (
+            "5. sablon, 1 oldalas, fekete háttér",
+            "Görgethető indexképek baloldalt, teljes méretű kép jobboldalt",
+        ),
+        "feher-keret" => (
+            "6. sablon, 1 oldalas, fehér háttér",
+            "Görgethető indexképek baloldalt, teljes méretű kép jobboldalt",
+        ),
+        "xml" => ("XML-kód", "Nyers XML-formázott szöveg további fordításhoz."),
+        _ => (&sablon.nev, &sablon.leiras),
+    }
 }

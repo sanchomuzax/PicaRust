@@ -501,6 +501,7 @@ export component ImportalasPanel inherits Rectangle {
                                     kijelolt: kezi-mezo.anchor-position-byte-offset != kezi-mezo.cursor-position-byte-offset;
                                     nem-ures: kezi-mezo.text != "";
                                     visszavonhato: parent.kezi-visszavonhato;
+                                    fokuszban: kezi-mezo.has-focus;
                                     fokusz-kerve => { kezi-mezo.focus(); }
                                 }
                                 kezi-mezo := TextInput {

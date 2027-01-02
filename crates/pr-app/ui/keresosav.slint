@@ -299,6 +299,7 @@ export component Keresosav inherits Rectangle {
             kijelolt: mezo.anchor-position-byte-offset != mezo.cursor-position-byte-offset;
             nem-ures: mezo.text != "";
             visszavonhato: root.visszavonhato;
+            fokuszban: mezo.has-focus;
             fokusz-kerve => { mezo.focus(); }
         }
 

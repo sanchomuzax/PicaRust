@@ -458,6 +458,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
                 allapot.szoveg_beillesztheto,
                 allapot.szoveg_visszavonhato,
             ) && !(allapot.szoveg_csak_olvashato && parancs.modosit())
+                && !(allapot.szoveg_jelszo && parancs.jelszo_tiltja())
         }
     }
 }

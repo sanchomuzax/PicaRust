@@ -1,6 +1,6 @@
 //! Passzív FTP-feltöltő TCP-n keresztül, külső csomag nélkül (#991, #5713).
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -63,16 +63,23 @@ impl FtpFeltolto {
             jelszo,
         ]
         .iter()
-        .any(|s| s.contains('\r') || s.contains('\n'))
+        .any(|s| super::van_vezerlo_karakter(s))
         {
-            return Err("Az FTP-fiók mezői nem tartalmazhatnak sortörést.".to_owned());
+            return Err(
+                "Az FTP-fiók mezői nem tartalmazhatnak sortörést vagy vezérlőkaraktert.".to_owned(),
+            );
         }
         let mut fajlok = Vec::new();
         fajlok_gyujtese(export_mappa, export_mappa, &mut fajlok)?;
         fajlok.sort_by(|a, b| a.1.cmp(&b.1));
 
         let gyoker_szegmensek = tiszta_szegmensek(&fiok.root)?;
-        let cimek: Vec<_> = (fiok.domain.as_str(), self.port)
+        let tiszta_host = fiok.domain.trim();
+        let tiszta_host = tiszta_host
+            .strip_prefix('[')
+            .and_then(|s| s.strip_suffix(']'))
+            .unwrap_or(tiszta_host);
+        let cimek: Vec<_> = (tiszta_host, self.port)
             .to_socket_addrs()
             .map_err(|h| format!("A kiszolgáló címe érvénytelen: {h}"))?
             .collect();
@@ -116,14 +123,13 @@ impl FtpFeltolto {
                 for konyvtar in konyvtarak {
                     mappa_be_vagy_letrehoz(&mut kapcsolat, &mut olvaso, konyvtar)?;
                 }
-                let adatok = std::fs::read(teljes_ut).map_err(|h| h.to_string())?;
                 fajl_feltoltes(
                     &mut kapcsolat,
                     &mut olvaso,
                     &elso_cim,
                     self.idotullepes,
                     fajlnev,
-                    &adatok,
+                    teljes_ut,
                 )?;
                 gyokerbe_lep(&mut kapcsolat, &mut olvaso, &gyoker_szegmensek)?;
             }
@@ -272,27 +278,59 @@ fn pasv_cim(uzenet: &str, alap_cim: std::net::SocketAddr) -> Result<std::net::So
     Ok(std::net::SocketAddr::new(alap_cim.ip(), port))
 }
 
+fn epsv_cim(uzenet: &str, alap_cim: std::net::SocketAddr) -> Result<std::net::SocketAddr, String> {
+    let nyito = uzenet
+        .find('(')
+        .ok_or_else(|| format!("érvénytelen EPSV-válasz: {uzenet}"))?;
+    let zaro = uzenet[nyito + 1..]
+        .find(')')
+        .ok_or_else(|| format!("érvénytelen EPSV-válasz: {uzenet}"))?;
+    let belso = &uzenet[nyito + 1..nyito + 1 + zaro];
+    let elvalaszto = belso
+        .chars()
+        .next()
+        .ok_or_else(|| format!("érvénytelen EPSV-válasz: {uzenet}"))?;
+    let reszek: Vec<&str> = belso.split(elvalaszto).collect();
+    if reszek.len() != 5 {
+        return Err(format!("érvénytelen EPSV-válasz: {uzenet}"));
+    }
+    let port: u16 = reszek[3]
+        .trim()
+        .parse()
+        .map_err(|_| format!("érvénytelen EPSV-port: {uzenet}"))?;
+    Ok(std::net::SocketAddr::new(alap_cim.ip(), port))
+}
+
 fn fajl_feltoltes(
     stream: &mut TcpStream,
     olvaso: &mut BufReader<TcpStream>,
     alap_cim: &std::net::SocketAddr,
     idotullepes: Duration,
     fajlnev: &str,
-    adatok: &[u8],
+    forras_ut: &Path,
 ) -> Result<(), String> {
-    let (pkod, puz) = parancs(stream, olvaso, "PASV")?;
-    if pkod != 227 {
-        return Err(format!("PASV sikertelen: {pkod} {puz}"));
-    }
-    let adat_cim = pasv_cim(&puz, *alap_cim)?;
+    let adat_cim = if alap_cim.is_ipv6() {
+        let (ekod, euz) = parancs(stream, olvaso, "EPSV")?;
+        if ekod != 229 {
+            return Err(format!("EPSV sikertelen: {ekod} {euz}"));
+        }
+        epsv_cim(&euz, *alap_cim)?
+    } else {
+        let (pkod, puz) = parancs(stream, olvaso, "PASV")?;
+        if pkod != 227 {
+            return Err(format!("PASV sikertelen: {pkod} {puz}"));
+        }
+        pasv_cim(&puz, *alap_cim)?
+    };
     let mut adat_kapcs = TcpStream::connect_timeout(&adat_cim, idotullepes)
         .map_err(|h| format!("FTP adatkapcsolat sikertelen: {h}"))?;
     let _ = adat_kapcs.set_write_timeout(Some(idotullepes));
+    let mut forras = std::fs::File::open(forras_ut).map_err(|h| h.to_string())?;
     let (skod, suz) = parancs(stream, olvaso, &format!("STOR {fajlnev}"))?;
     if skod != 150 && skod != 125 {
         return Err(format!("STOR {fajlnev} sikertelen: {skod} {suz}"));
     }
-    adat_kapcs.write_all(adatok).map_err(|h| h.to_string())?;
+    stream_masolas(&mut forras, &mut adat_kapcs).map_err(|h| h.to_string())?;
     adat_kapcs.flush().map_err(|h| h.to_string())?;
     drop(adat_kapcs);
     let (vkod, vuz) = valasz_olvas(olvaso)?;
@@ -300,4 +338,19 @@ fn fajl_feltoltes(
         return Err(format!("STOR befejezése sikertelen: {vkod} {vuz}"));
     }
     Ok(())
+}
+
+/// Darabokban (legfeljebb 64 KiB pufferrel) másolja a forrást a célba, így a nagy film nem
+/// kerül egyben a memóriába.
+pub(crate) fn stream_masolas(forras: &mut dyn Read, cel: &mut dyn Write) -> std::io::Result<u64> {
+    let mut puffer = [0_u8; 64 * 1024];
+    let mut osszes = 0_u64;
+    loop {
+        let db = forras.read(&mut puffer)?;
+        if db == 0 {
+            return Ok(osszes);
+        }
+        cel.write_all(&puffer[..db])?;
+        osszes = osszes.saturating_add(u64::try_from(db).unwrap_or(u64::MAX));
+    }
 }

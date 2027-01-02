@@ -273,3 +273,82 @@ fn a_kiszolgalo_altal_visszakuldott_jelszo_nem_jut_tovabb_991() -> Result<(), St
     assert!(!uzenet.contains(JELSZO), "{uzenet}");
     Ok(())
 }
+
+#[test]
+fn azonos_tartalmu_idegen_fajl_erintetlen_marad_991() -> Result<(), String> {
+    let pad = Probapad::uj("azonos-idegen", 1, 0)?;
+    let cel = pad.tmp.path().join("idegen-azonos");
+    let css_cel = cel.join("assets").join("extra.css");
+    std::fs::create_dir_all(css_cel.parent().ok_or("szulo")?).map_err(hiba)?;
+    let sablonok = crate::webexport_sablonok::csomagolt_sablonok();
+    let szurke = sablonok
+        .iter()
+        .find(|s| s.id == "szurke")
+        .ok_or("szurke hiányzik")?;
+    let extra_css = szurke.forras.bajtok_olvas("assets/extra.css")?;
+    std::fs::write(&css_cel, &extra_css).map_err(hiba)?;
+    let regi_ido = UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    std::fs::File::options()
+        .write(true)
+        .open(&css_cel)
+        .map_err(hiba)?
+        .set_modified(regi_ido)
+        .map_err(hiba)?;
+
+    pad.exportal(&cel)?;
+    let f = pad.app.global::<WebExportAllapot>();
+    assert_eq!(f.get_hiba_uzenet().as_str(), "");
+    assert_eq!(f.get_kesz_mappa().as_str(), cel.to_string_lossy());
+    assert_eq!(
+        std::fs::metadata(&css_cel)
+            .map_err(hiba)?
+            .modified()
+            .map_err(hiba)?,
+        regi_ido,
+        "az azonos tartalmú idegen fájl lecserélődött"
+    );
+    let jegyzek = std::fs::read_to_string(cel.join(".picarust-export")).map_err(hiba)?;
+    assert!(
+        !jegyzek.contains("assets/extra.css"),
+        "az idegen fájl bekerült a jegyzékbe: {jegyzek}"
+    );
+    Ok(())
+}
+
+#[test]
+fn masodik_eltero_export_utkozik_az_azonos_idegen_fajllal_991() -> Result<(), String> {
+    let pad = Probapad::uj("idegen-masodik", 1, 0)?;
+    let cel = pad.tmp.path().join("idegen-masodik");
+    let css_cel = cel.join("style.css");
+    std::fs::create_dir_all(&cel).map_err(hiba)?;
+    let sablonok = crate::webexport_sablonok::csomagolt_sablonok();
+    let szurke = sablonok
+        .iter()
+        .find(|s| s.id == "szurke")
+        .ok_or("szurke hiányzik")?;
+    let szurke_css = szurke.forras.bajtok_olvas("style.css")?;
+    std::fs::write(&css_cel, &szurke_css).map_err(hiba)?;
+
+    // Az azonos tartalmú idegen style.css mellett az első szürke export sikerül, de nem jegyzi fel.
+    pad.exportal(&cel)?;
+    let f = pad.app.global::<WebExportAllapot>();
+    assert_eq!(f.get_hiba_uzenet().as_str(), "");
+    assert_eq!(f.get_kesz_mappa().as_str(), cel.to_string_lossy());
+    let jegyzek = std::fs::read_to_string(cel.join(".picarust-export")).map_err(hiba)?;
+    assert!(!jegyzek.contains("style.css"), "{jegyzek}");
+
+    // A második, eltérő sablonú (fekete) export ütközik a nem saját style.css-sel, és nem írja felül.
+    f.set_nyitva(false);
+    pad.nyit(WebExportCel::Megnyitott)?;
+    f.set_sablon_id("fekete".into());
+    f.set_celmappa(cel.to_string_lossy().into_owned().into());
+    pad.lapon_kattint(643.0, 494.0);
+    varj_feltetelre(&pad.app, &pad.ablak, &pad.vez, |a| {
+        let f = a.global::<WebExportAllapot>();
+        !f.get_futasban() && !(f.get_kesz_mappa().is_empty() && f.get_hiba_uzenet().is_empty())
+    })?;
+    let hiba_uz = f.get_hiba_uzenet().to_string();
+    assert!(hiba_uz.contains("style.css"), "{hiba_uz}");
+    assert_eq!(std::fs::read(&css_cel).map_err(hiba)?, szurke_css);
+    Ok(())
+}
