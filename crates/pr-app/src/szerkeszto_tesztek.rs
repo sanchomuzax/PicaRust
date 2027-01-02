@@ -755,9 +755,10 @@ fn tdd672_deritofeny_nullara_veglegesitese_elonezet_utan_nem_ad_fantom_verziot()
 #[test]
 fn a_vampirszem_festett_vonasai_mentes_utan_bajtra_megmaradnak_4097() -> Result<(), Box<dyn Error>>
 {
-    // az azonos értékű, külön stílus vonások sorai sem olvadnak össze, és a számok
-    // írási alakja (1e-005, 1.23457e+006, -0) is megmarad, mert a lánc átlátszatlan
+    // a PicasaPy AABBA és ABABA sorai, és a számok írási alakja (1e-005, 1.23457e+006, -0)
     let vonasok = [
+        "0.370000:0.11:17:1:0.07:0.31:0.1|0.2|0.3|0.4",
+        "0.610000:0.22:91:1:0.5|0.6",
         "0.370000:0.11:17:1:0.07:0.31:0.1|0.2",
         "0.610000:0.22:91:1:0.07:0.31:0.5|0.6",
         "0.830000:0.33:45:1:0.07:0.31:0.7|0.8",

@@ -444,8 +444,8 @@ fn a_figyelt_koron_kivuli_mentes_es_export_nem_jelez_1539() -> Proba {
     tar.csendes()
 }
 
-/// 1539: az új mappába mentett kollázs és a figyelt mappába mentett pillanatkép új fájlként
-/// megjelenik a figyelő eredménye között, a rácsra kerülő képek között.
+/// 1539: a kollázs és a pillanatkép fájlnevével mentett másolat új fájlként megjelenik a figyelő
+/// eredményében. Kollázskészítő és kamerakép-mentő út még nincs, ezért a mentési út a közös másolásé.
 #[test]
 fn a_kollazs_es_a_pillanatkep_mentese_utan_az_uj_fajl_megjelenik_1539() -> Proba {
     let mut tar = Keptar::uj(&["kepek"])?;
