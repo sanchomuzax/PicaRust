@@ -631,17 +631,21 @@ pub(crate) fn indit_figyeloszalat_jelzovel(
     mut lepes: impl FnMut(&OlvasasJelzo) -> Option<bool> + Send + 'static,
 ) -> Arc<OlvasasJelzo> {
     let jelzo = Arc::new(OlvasasJelzo::default());
+    jelzo.figyelo_indul();
     let sajat = Arc::clone(&jelzo);
     std::thread::spawn(move || {
         mappafigyelo_futas(
             || prioritas::sajat_szal(prioritas::HATTER),
             std::thread::sleep,
             || {
+                if !sajat.figyelo_lephet() {
+                    return None;
+                }
                 let _olvasas = sajat.indul(Instant::now());
                 lepes(&sajat)
             },
         );
-        sajat.figyelo_leallit();
+        sajat.figyelo_vege();
     });
     jelzo
 }

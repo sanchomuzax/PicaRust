@@ -31,6 +31,8 @@ enum Olvasas {
 pub struct OlvasasJelzo {
     allapot: Mutex<Olvasas>,
     figyelo_leallt: AtomicBool,
+    /// Igaz, amíg a figyelőszálnak lépnie kell; hamisra állítva a következő ütemben kilép.
+    figyelo_lephet: AtomicBool,
     aktiv_mappa: Mutex<Option<PathBuf>>,
     /// A programból törölt mappák: a figyelő ezek eltűnt tartalmát nem tartja meg (#942).
     torolt: Mutex<Vec<PathBuf>>,
@@ -138,8 +140,32 @@ impl OlvasasJelzo {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn figyelo_leallit(&self) {
+    /// A figyelőszál indul.
+    pub(crate) fn figyelo_indul(&self) {
+        self.figyelo_lephet.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn figyelo_lephet(&self) -> bool {
+        self.figyelo_lephet.load(Ordering::Acquire)
+    }
+
+    /// A figyelőszál kilépett.
+    pub(crate) fn figyelo_vege(&self) {
         self.figyelo_leallt.store(true, Ordering::Release);
+    }
+
+    /// Leállítja a figyelőszálat, és megvárja, hogy a futó lépése is véget érjen. Ahol nem indult
+    /// szál, ott azonnal visszatér.
+    #[cfg(test)]
+    pub(crate) fn figyelo_leallit(&self) {
+        if !self.figyelo_lephet.swap(false, Ordering::AcqRel) {
+            return;
+        }
+        let hatarido = Instant::now() + Duration::from_secs(20);
+        while !self.figyelo_leallt() && Instant::now() < hatarido {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(self.figyelo_leallt(), "a mappafigyelő nem állt le");
     }
 
     #[cfg(test)]
