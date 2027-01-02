@@ -577,6 +577,7 @@ pub(super) fn nezet_menu_valasztas(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,
     oldalsav_kezelo: &Rc<RefCell<OldalsavKezelo>>,
+    felulet_ki: &Sender<super::FeluletiEsemeny>,
     azonosito: &str,
 ) {
     let felfedett = {
@@ -601,6 +602,7 @@ pub(super) fn nezet_menu_valasztas(
     if let Some(ut) = felfedett {
         gorgetes_mappara(app, allapot, &ut);
         aktiv::aktiv_sorhoz_gorget(app);
+        let _ = felulet_ki.send(super::FeluletiEsemeny::GyorsmappaValasztva(ut));
     }
     kuldd_borito_munkakat(allapot, oldalsav_kezelo);
 }

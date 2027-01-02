@@ -667,3 +667,6 @@ fn beallitas_mentes_azonnali_bezaraskor_es_ujrainditaskor_megmarad() -> Result<(
 
 #[path = "nezetmenu_kilepes_tesztek.rs"]
 mod kilepes_tesztek;
+
+#[path = "oldalsav_gyorsmappa_1311_tesztek.rs"]
+mod gyorsmappa_1311_tesztek;

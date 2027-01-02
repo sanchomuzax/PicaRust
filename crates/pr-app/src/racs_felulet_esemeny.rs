@@ -29,6 +29,8 @@ pub(crate) enum FeluletiEsemeny {
     Mappa(crate::mappa_muveletek::MappaEsemeny),
     MappaValasztva(usize),
     MappaUtValasztva(String),
+    /// A Nézet menü gyorsmappája: kilép a keresésből és az albumból, és megnyitja a mappát (#1311).
+    GyorsmappaValasztva(String),
     /// Mappára kattintás élő keresés közben: a keresés marad, a rács a mappára szűkül (#1115).
     MappaSzukites(String),
     AlbumValasztva(String),

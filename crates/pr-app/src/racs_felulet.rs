@@ -157,7 +157,13 @@ pub(super) fn bekot_nezet_menu(
         } else if azonosito == "menuViewHidden" {
             let _ = felirat_ki.send(FeluletiEsemeny::RejtettKepekKapcsolo);
         } else {
-            super::oldalsav_felulet::nezet_menu_valasztas(&app, &allapot, &oldalsav, azonosito);
+            super::oldalsav_felulet::nezet_menu_valasztas(
+                &app,
+                &allapot,
+                &oldalsav,
+                &felirat_ki,
+                azonosito,
+            );
         }
     });
     let hidden = app.global::<crate::felulet_generalt::RejtettJelszoAllapot>();
@@ -320,24 +326,9 @@ impl Kezelo {
                     self.valassz_mappat(app, mappa);
                 }
                 FeluletiEsemeny::MappaSzukites(ut) => self.mappara_szukit(app, &ut),
-                FeluletiEsemeny::MappaUtValasztva(ut) => {
-                    self.kereses.borrow_mut().kilepes_gorgetes_nelkul(app);
-                    {
-                        let mut ok = self.oldalsav_kezelo.borrow_mut();
-                        let mut a = self.allapot.borrow_mut();
-                        ok.albumok.vissza_konyvtarba(
-                            app,
-                            &mut a,
-                            &mut self.kijeloles,
-                            &self.modell,
-                        );
-                    }
-                    let mappa = self.allapot.borrow().mappa_index_ut(&ut);
-                    if let Some(mappa) = mappa {
-                        self.kijeloles.mappa_valtas();
-                        self.kijeloles_frissites(app);
-                        self.valassz_mappat(app, mappa);
-                    }
+                FeluletiEsemeny::MappaUtValasztva(ut) => self.konyvtar_mappara_valt(app, ut, false),
+                FeluletiEsemeny::GyorsmappaValasztva(ut) => {
+                    self.konyvtar_mappara_valt(app, ut, true)
                 }
                 FeluletiEsemeny::AlbumValasztva(token) => {
                     self.kereses_torlese(app);
@@ -706,6 +697,30 @@ impl Kezelo {
             .and_then(|id| mappa_a_kepnel(&allapot, id))
             .filter(|&mappa| allapot.mappa_utja(mappa).as_ref() == Some(&ut))
             .or_else(|| allapot.mappa_index_ut(&ut))
+    }
+    /// Kilép a keresésből és az albumnézetből, majd megnyitja a célmappát (#1311).
+    fn konyvtar_mappara_valt(&mut self, app: &AppWindow, ut: String, uresen_is_nyit: bool) {
+        self.kereses.borrow_mut().kilepes_gorgetes_nelkul(app);
+        {
+            let mut ok = self.oldalsav_kezelo.borrow_mut();
+            let mut a = self.allapot.borrow_mut();
+            ok.albumok
+                .vissza_konyvtarba(app, &mut a, &mut self.kijeloles, &self.modell);
+        }
+        let mappa = self.allapot.borrow().mappa_index_ut(&ut);
+        if let Some(mappa) = mappa {
+            self.kijeloles.mappa_valtas();
+            self.kijeloles_frissites(app);
+            self.valassz_mappat(app, mappa);
+        } else if uresen_is_nyit {
+            self.kijeloles.mappa_valtas();
+            self.kijeloles_frissites(app);
+            self.oldalsav_kezelo.borrow_mut().mappat_nyit(app, &ut);
+        }
+        if uresen_is_nyit {
+            super::oldalsav_felulet::aktiv_sorhoz_gorget(app);
+            self.kuldd_borito_munkakat();
+        }
     }
     /// Mappaváltáskor a kijelölés megszűnik (PicasaPy `MainLibrarySelectionState.qml`).
     pub(super) fn regi_kijeloles_elengedese(&mut self, app: &AppWindow, mappa: usize) {
