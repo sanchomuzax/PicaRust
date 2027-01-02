@@ -761,8 +761,8 @@ fn a_lecsatolt_rejtett_mappa_megjelenitese_tajekoztatast_ad_1083() -> Eredmeny94
         "a függő lista nem változhat"
     );
     assert!(
-        proba.fomenu_tiltott("menuFolderHide")?,
-        "a mappa rejtve maradt, az Elrejtés tétel tiltott"
+        !proba.fomenu_tiltott("menuFolderShow")?,
+        "a mappa rejtve maradt, a Megjelenítés tétel él"
     );
     Ok(())
 }
