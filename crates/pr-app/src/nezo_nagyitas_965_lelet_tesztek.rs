@@ -654,3 +654,66 @@ fn tdd1070_kivulrol_javitott_fajl_uj_megnyitaskor_friss_kepet_mutat() -> Result<
     assert!(latott > 150, "nagyítva is a friss kép látszik: {latott}");
     Ok(())
 }
+
+/// 3760: a 270 fokkal forgatott kép 1:1 mérete a fájl valódi mérete felcserélt oldalakkal,
+/// a fájl bal felső sarkának jele a kirajzolt kép bal alsó sarkában, valódi méretben.
+#[test]
+fn a_270_fokkal_forgatott_kep_egy_az_egy_merete_es_sarokjele_3760() -> Result<(), String> {
+    let kep = RgbImage::from_fn(300, 500, |x, y| {
+        if x < 40 && y < 40 {
+            Rgb([0, 255, 0])
+        } else {
+            Rgb([220, 30, 200])
+        }
+    });
+    let mut n = nyit(
+        "1116-forgatott-270",
+        &kep,
+        Some("[a.png]\nrotate=rotate(3)\n"),
+    )?;
+    let p = &mut n.proba;
+    let _orzo = crate::gyorsnezo_932::bekot(&p.app, &p.kezelo.allapot, &p.kezelo.modell);
+    allit(p, 0.5);
+    p.varj("a forgatott teljes kép", |p| teljes_szel(p) == 500)?;
+    telik(p, 100);
+
+    let rajz = p.rajzol();
+    let doboz = |cel: [u8; 3]| {
+        let (mut x0, mut y0) = (u32::MAX, u32::MAX);
+        let (mut x1, mut y1) = (0_u32, 0_u32);
+        for (x, y, keppont) in rajz.enumerate_pixels() {
+            if (0..3).all(|i| keppont.0[i].abs_diff(cel[i]) <= 40) {
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x);
+                y1 = y1.max(y);
+            }
+        }
+        (x0, y0, x1, y1)
+    };
+    let (kx0, ky0, kx1, ky1) = doboz([220, 30, 200]);
+    let (jx0, jy0, jx1, jy1) = doboz([0, 255, 0]);
+    assert!(kx0 != u32::MAX && jx0 != u32::MAX, "a kép és a jel látszik");
+    // a jel a kép része: a teljes doboz a kettő egyesítése
+    let (teljes_x0, teljes_y0) = (kx0.min(jx0), ky0.min(jy0));
+    let (teljes_x1, teljes_y1) = (kx1.max(jx1), ky1.max(jy1));
+    assert!(
+        (teljes_x1 - teljes_x0 + 1).abs_diff(500) <= 1,
+        "1:1 szélesség: {}",
+        teljes_x1 - teljes_x0 + 1
+    );
+    assert!(
+        (teljes_y1 - teljes_y0 + 1).abs_diff(300) <= 1,
+        "1:1 magasság: {}",
+        teljes_y1 - teljes_y0 + 1
+    );
+    assert!(
+        (jx1 - jx0 + 1).abs_diff(40) <= 1 && (jy1 - jy0 + 1).abs_diff(40) <= 1,
+        "a jel valódi méretű: {}x{}",
+        jx1 - jx0 + 1,
+        jy1 - jy0 + 1
+    );
+    assert!(jx0.abs_diff(teljes_x0) <= 1, "a jel a bal szélen");
+    assert!(jy1.abs_diff(teljes_y1) <= 1, "a jel az alsó szélen");
+    Ok(())
+}

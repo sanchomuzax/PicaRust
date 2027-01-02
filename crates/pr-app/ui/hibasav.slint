@@ -33,6 +33,8 @@ export global HibasavAllapot {
     in-out property <float> mentes-szazalek;
     // a köteg visszaállítás (#873): más a felirata
     in-out property <bool> mentes-visszaallitas;
+    // a mentes-eredeti szál futása (Mentés, Visszaállítás, Mentés visszavonása, #967)
+    in-out property <bool> mentes-eredeti-fut: false;
     // A színkeresés tájékoztatójának sorai; üres listánál nem látszik.
     in-out property <[string]> szinindex-sorok;
     // Fut a besorolás: látszik a Leállítás gomb.

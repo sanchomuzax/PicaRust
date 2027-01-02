@@ -675,3 +675,25 @@ fn a_regi_masolatmappak_torlodnek_a_frissek_es_az_idegenek_maradnak() -> Result<
     assert!(idegen.is_dir() && fajl.is_file());
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn a_takaritas_a_mappa_nevevel_egyezo_link_celjat_nem_torli() -> Result<(), String> {
+    let gyoker = Probamappa::uj("983-takaritas-link")?;
+    let cel = Probamappa::uj("983-takaritas-cel")?;
+    std::fs::write(cel.ut().join("adat.txt"), b"x").map_err(|h| h.to_string())?;
+    let link = gyoker.ut().join("picarust-mail-link");
+    std::os::unix::fs::symlink(cel.ut(), &link).map_err(|h| h.to_string())?;
+
+    regi_masolatok_torlese(
+        gyoker.ut(),
+        SystemTime::now() + Duration::from_secs(2 * 3600),
+    );
+    assert!(cel.ut().join("adat.txt").is_file(), "a link célja marad");
+    assert!(
+        link.symlink_metadata()
+            .is_ok_and(|adatok| adatok.file_type().is_symlink()),
+        "maga a link is marad"
+    );
+    Ok(())
+}

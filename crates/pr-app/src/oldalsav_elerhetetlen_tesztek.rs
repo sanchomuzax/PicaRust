@@ -24,6 +24,8 @@ use crate::HibasavAllapot;
 
 #[path = "oldalsav_elerhetetlen_1091_tesztek.rs"]
 mod helyek_1091;
+#[path = "oldalsav_elerhetetlen_1261_tesztek.rs"]
+mod zaro_1261;
 
 const SZOVEG: &str = "Ez a mappa jelenleg nem elérhető (például lecsatolt meghajtó vagy hálózati megosztás). A képei az adatbázisban maradnak, a bélyegképek a gyorsítótárból látszanak, de az eredeti fájlok most nem nyithatók meg és nem szerkeszthetők.";
 
