@@ -106,12 +106,10 @@ fn az_infosav_feny_savjanak_kepe_a_picasapyval_egyezik() -> Result<(), String> {
     proba.app.set_allapot("".into());
     let allapot = proba.app.global::<KeptalcaAllapot>();
     allapot.set_hatter_munka(true);
-    let mut mert = None;
-    for magassag in [675, 680, 685] {
+    let sav_kep = |magassag: u32| -> Result<image::RgbImage, String> {
         proba
             .ablak
             .set_size(slint::PhysicalSize::new(1000, magassag));
-        allapot.set_hatter_hullam(0.5);
         slint::platform::update_timers_and_animations();
         proba.ablak.request_redraw();
         let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * magassag as usize];
@@ -125,30 +123,75 @@ fn az_infosav_feny_savjanak_kepe_a_picasapyval_egyezik() -> Result<(), String> {
             .iter()
             .flat_map(|keppont| [keppont.r, keppont.g, keppont.b])
             .collect();
-        let sav = image::RgbImage::from_raw(1000, 14, nyers)
-            .ok_or_else(|| "az infósáv kivágása nem sikerült".to_owned())?;
-        let elteres = crate::kepernyokep::kepek_osszevetese(&sav, &minta, 64)?;
+        image::RgbImage::from_raw(1000, 14, nyers)
+            .ok_or_else(|| "az infósáv kivágása nem sikerült".to_owned())
+    };
+    let mut mert_64 = None;
+    let mut mert_16 = None;
+    for magassag in [675, 680, 685] {
+        allapot.set_hatter_hullam(0.5);
+        let sav = sav_kep(magassag)?;
+        let elteres_64 = crate::kepernyokep::kepek_osszevetese(&sav, &minta, 64)?;
+        let elteres_16 = crate::kepernyokep::kepek_osszevetese(&sav, &minta, 16)?;
         assert!(
-            elteres.egyezik(0.05),
-            "{} px magas ablakban az infósáv képe 5% fölött eltér: {}/{}",
+            elteres_64.egyezik(0.05),
+            "{} px magas ablakban (kuszob=64) az infósáv képe 5% fölött eltér: {}/{}",
             magassag,
-            elteres.eltero_pixel,
-            elteres.osszes_pixel
+            elteres_64.eltero_pixel,
+            elteres_64.osszes_pixel
+        );
+        assert!(
+            elteres_16.egyezik(0.05),
+            "{} px magas ablakban (kuszob=16) az infósáv képe 5% fölött eltér: {}/{}",
+            magassag,
+            elteres_16.eltero_pixel,
+            elteres_16.osszes_pixel
         );
         if magassag == 680 {
-            mert = Some(elteres);
+            mert_64 = Some(elteres_64);
+            mert_16 = Some(elteres_16);
         }
     }
-    let elteres = mert.ok_or_else(|| "a 680 px-es PicasaPy-összevetés hiányzik".to_owned())?;
+    let elteres_64 =
+        mert_64.ok_or_else(|| "a 680 px-es PicasaPy-összevetés (64) hiányzik".to_owned())?;
+    let elteres_16 =
+        mert_16.ok_or_else(|| "a 680 px-es PicasaPy-összevetés (16) hiányzik".to_owned())?;
     writeln!(
         std::io::stdout(),
         "FELULETHUSEG: infosav-feny terulet=0,575,1000x14 kuszob=64 eltero={}/{} arany={:.2}%",
-        elteres.eltero_pixel,
-        elteres.osszes_pixel,
-        elteres.eltero_arany() * 100.0
+        elteres_64.eltero_pixel,
+        elteres_64.osszes_pixel,
+        elteres_64.eltero_arany() * 100.0
     )
     .map_err(|hiba| hiba.to_string())?;
-    proba.ablak.set_size(slint::PhysicalSize::new(1000, 680));
+    writeln!(
+        std::io::stdout(),
+        "FELULETHUSEG: infosav-feny-16 terulet=0,575,1000x14 kuszob=16 eltero={}/{} arany={:.2}%",
+        elteres_16.eltero_pixel,
+        elteres_16.osszes_pixel,
+        elteres_16.eltero_arany() * 100.0
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    // ellenpróba: 16-os küszöb mellett csík nélkül és 100 px-szel eltolva is buknia kell (#967)
+    allapot.set_hatter_munka(false);
+    let csik_nelkul = sav_kep(680)?;
+    let elteres_ures = crate::kepernyokep::kepek_osszevetese(&csik_nelkul, &minta, 16)?;
+    assert!(
+        !elteres_ures.egyezik(0.05),
+        "csík nélkül is átment a 16-os küszöbű összevetés: {}/{}",
+        elteres_ures.eltero_pixel,
+        elteres_ures.osszes_pixel
+    );
+    allapot.set_hatter_munka(true);
+    allapot.set_hatter_hullam(0.5 + 100.0 / 1200.0);
+    let eltolt = sav_kep(680)?;
+    let elteres_eltolt = crate::kepernyokep::kepek_osszevetese(&eltolt, &minta, 16)?;
+    assert!(
+        !elteres_eltolt.egyezik(0.05),
+        "100 képponttal eltolva is átment a 16-os küszöbű összevetés: {}/{}",
+        elteres_eltolt.eltero_pixel,
+        elteres_eltolt.osszes_pixel
+    );
     // második pont: 0,1-nél a sáv a képen kívülről érkezik, bal széle a 0-nál
     // vágódik, nem 80-nál kezdődik, ahogy a rossz képlet adná (#967)
     allapot.set_hatter_hullam(0.1);
@@ -174,7 +217,8 @@ fn az_infosav_feny_valos_idoben_siman_1800_ms_alatt_korbefordul() -> Result<(), 
     let allapot = proba.app.global::<KeptalcaAllapot>();
     allapot.set_hatter_hullam(-1.0);
     allapot.set_hatter_munka(false);
-    slint::platform::update_timers_and_animations();
+    // az első keret kirajzolása rögzíti a munka-fut kezdeti false állapotát (#967)
+    let _ = infosav_sor(&proba);
     allapot.set_hatter_munka(true);
     slint::platform::update_timers_and_animations();
     let indult = Instant::now();
@@ -184,47 +228,96 @@ fn az_infosav_feny_valos_idoben_siman_1800_ms_alatt_korbefordul() -> Result<(), 
             slint::platform::update_timers_and_animations();
             std::thread::sleep(Duration::from_millis(5));
         }
+        proba.app.set_allapot("".into());
         slint::platform::update_timers_and_animations();
+        let valodi_ms = indult.elapsed().as_secs_f64() * 1000.0;
         proba.ablak.request_redraw();
-        (Instant::now(), feny_szele(&infosav_sor(proba)))
+        let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * 680];
+        proba.ablak.draw_if_needed(|rajzolo| {
+            rajzolo.render(&mut puffer, 1000);
+        });
+        (valodi_ms, feny_szele(&puffer[576 * 1000..577 * 1000]))
     };
-    let (bal_ido, bal) = minta(&mut proba, 160);
-    assert!(
-        matches!(bal, Some((bal, jobb)) if bal <= 20 && (50..=150).contains(&(jobb - bal + 1))),
-        "160 ms-nál a sáv balról érkezik: {bal:?}"
-    );
-    let mut kozep = Vec::new();
-    for cel in [400, 420, 440, 460, 480, 500] {
-        let (ido, szele) = minta(&mut proba, cel);
-        let Some((bal, jobb)) = szele else {
-            return Err(format!("{cel} ms-nál eltűnt a fény sáv"));
-        };
-        kozep.push((ido, (bal + jobb) / 2));
-    }
-    for par in kozep.windows(2) {
-        assert!(
-            par[1].1 > par[0].1,
-            "a valós időminták között megállt vagy visszafordult a sáv: {kozep:?}"
-        );
-    }
-    let (kor_ido, kor) = minta(&mut proba, 1_960);
-    let ciklus = kor_ido.duration_since(bal_ido);
-    assert!(
-        (1_780..=1_820).contains(&ciklus.as_millis()),
-        "a mért kör nem 1800 ms: {} ms",
-        ciklus.as_millis()
-    );
-    let Some((kor_bal, kor_jobb)) = kor else {
-        return Err("a 1800 ms-os kör után nincs balról induló fény sáv".into());
-    };
+    let vart_x = |ms: f64| -200.0 + ((ms % 1800.0) / 1800.0) * 1200.0;
+    let vart_bal = |ms: f64| (vart_x(ms) + 32.0).max(0.0);
+    let vart_jobb = |ms: f64| (vart_x(ms) + 168.0).min(999.0);
+    let (bal_ms, bal) = minta(&mut proba, 120);
     let Some((bal_bal, bal_jobb)) = bal else {
         return Err("a kezdő fény sáv nem látszott".into());
     };
-    assert_eq!(bal_bal, 0, "az első minta a bal szélen indul");
-    assert_eq!(kor_bal, 0, "a körbefordult sáv ismét balról érkezik");
+    if bal_ms < 200.0 {
+        assert_eq!(
+            bal_bal, 0,
+            "az első minta a bal szélen indul ({bal_ms:.1} ms)"
+        );
+    }
     assert!(
-        (bal_jobb as isize - kor_jobb as isize).unsigned_abs() <= 20,
-        "a 1800 ms-os kör képe nem a kezdőhelyre tért vissza: első={bal:?}, kör={kor:?}, idő={ciklus:?}"
+        (bal_bal as f64 - vart_bal(bal_ms)).abs() <= 35.0
+            && (bal_jobb as f64 - vart_jobb(bal_ms)).abs() <= 35.0,
+        "a kezdő minta ({bal_ms:.1} ms) eltér a képlettől: {bal:?}, várt=({:.1}, {:.1})",
+        vart_bal(bal_ms),
+        vart_jobb(bal_ms)
+    );
+
+    let mut kozep = Vec::new();
+    for cel in [400, 440, 480, 520, 560] {
+        let (ido_ms, szele) = minta(&mut proba, cel);
+        let Some((b, j)) = szele else {
+            return Err(format!("{cel} ms-nál eltűnt a fény sáv"));
+        };
+        let k = (b + j) as f64 / 2.0;
+        let vart_k = vart_x(ido_ms) + 100.0;
+        assert!(
+            (k - vart_k).abs() <= 35.0,
+            "{cel} ms ({ido_ms:.1} ms) közepe eltér a képlettől: {k:.1} vs {vart_k:.1}"
+        );
+        kozep.push((ido_ms, b, j, k));
+    }
+    for par in kozep.windows(2) {
+        assert!(
+            par[1].3 > par[0].3,
+            "a valós időminták között megállt vagy visszafordult a sáv: {kozep:?}"
+        );
+    }
+    let (t1, b1, j1, k1) = kozep[0];
+    let (t2, szele_2) = minta(&mut proba, 1_200);
+    let Some((b2, j2)) = szele_2 else {
+        return Err("1200 ms-nál eltűnt a fény sáv".into());
+    };
+    let k2 = (b2 + j2) as f64 / 2.0;
+    assert!(
+        b1 > 0 && j1 < 999 && b2 > 0 && j2 < 999,
+        "a ciklusidőhöz vágatlan minták kellenek: s1=({b1}, {j1}), s2=({b2}, {j2})"
+    );
+    // a ciklusidőt a csík valódi elmozdulásából és az eltelt időből számoljuk (#967)
+    let ciklus_ms = (t2 - t1) * 1200.0 / (k2 - k1);
+    assert!(
+        (1_650.0..=1_950.0).contains(&ciklus_ms),
+        "a helyzetből számolt ciklusidő nem ~1800 ms: {ciklus_ms:.1} ms (t1={t1:.1}, k1={k1:.1}, t2={t2:.1}, k2={k2:.1})"
+    );
+
+    let (kor_ms, kor) = minta(&mut proba, 1_920);
+    let Some((kor_bal, kor_jobb)) = kor else {
+        return Err(format!(
+            "a 1800 ms-os kör után ({kor_ms:.1} ms) nincs balról induló fény sáv"
+        ));
+    };
+    assert!(
+        kor_bal < b1,
+        "a 1800 ms-os kör után nem fordult vissza balra: kor={kor:?}, b1={b1}"
+    );
+    if (1_860.0..2_000.0).contains(&kor_ms) {
+        assert_eq!(
+            kor_bal, 0,
+            "a körbefordult sáv ismét balról érkezik ({kor_ms:.1} ms)"
+        );
+    }
+    assert!(
+        (kor_bal as f64 - vart_bal(kor_ms)).abs() <= 35.0
+            && (kor_jobb as f64 - vart_jobb(kor_ms)).abs() <= 35.0,
+        "a körbefordult minta ({kor_ms:.1} ms) eltér a képlettől: {kor:?}, várt=({:.1}, {:.1})",
+        vart_bal(kor_ms),
+        vart_jobb(kor_ms)
     );
     Ok(())
 }

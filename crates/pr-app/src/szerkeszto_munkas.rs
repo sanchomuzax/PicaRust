@@ -92,14 +92,6 @@ pub(crate) struct SzerkesztoMunkas {
 }
 
 impl SzerkesztoMunkas {
-    /// Sorban álló vagy futó képlemez-mentés van-e (#967).
-    pub(crate) fn mentes_fut(&self) -> bool {
-        self.mentes_fuggoben
-            .darab
-            .lock()
-            .is_ok_and(|darab| *darab > 0)
-    }
-
     pub(crate) fn indit(eredmeny_ki: Sender<Eredmeny>) -> Self {
         Self::indit_tarakkal(
             eredmeny_ki,

@@ -72,31 +72,86 @@ fn escape_utan_uj_huzas(
     uj_album_tagjai(proba, fajl, 1)
 }
 
+fn feny_felvillan(proba: &mut Proba, nev: &str) -> Result<(), String> {
+    let aktiv_hatarido = Instant::now() + Duration::from_secs(3);
+    while !proba.app.global::<KeptalcaAllapot>().get_hatter_munka() {
+        if Instant::now() >= aktiv_hatarido {
+            return Err(format!("a fénycsík nem indult el: {nev}"));
+        }
+        lep(proba);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(())
+}
+
+fn feny_eltunik(proba: &mut Proba, nev: &str) -> Result<(), String> {
+    let leallas_hatarido = Instant::now() + Duration::from_secs(3);
+    while proba.app.global::<KeptalcaAllapot>().get_hatter_munka() {
+        if Instant::now() >= leallas_hatarido {
+            return Err(format!("a fénycsík nem állt le: {nev}"));
+        }
+        // a Proba nem futtat bélyegkép-dekódolót, ezért az újrakeresett bélyegképet itt adjuk át
+        belyegkepek_megjottek(proba)?;
+        while proba.kezelo.munkak.hossz() > 0 {
+            let _ = proba.kezelo.munkak.kivesz();
+        }
+        slint::platform::update_timers_and_animations();
+        lep(proba);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(())
+}
+
 fn feny_forras(
     proba: &mut Proba,
     nev: &str,
     mut allapot: impl FnMut(&mut Proba, bool),
 ) -> Result<bool, String> {
     allapot(proba, true);
-    let aktiv_hatarido = Instant::now() + Duration::from_secs(2);
-    while !proba.app.global::<KeptalcaAllapot>().get_hatter_munka() {
-        if Instant::now() >= aktiv_hatarido {
-            allapot(proba, false);
-            return Ok(false);
-        }
-        lep(proba);
-        std::thread::sleep(Duration::from_millis(10));
+    if feny_felvillan(proba, nev).is_err() {
+        allapot(proba, false);
+        return Ok(false);
     }
     allapot(proba, false);
-    let leallas_hatarido = Instant::now() + Duration::from_secs(2);
-    while proba.app.global::<KeptalcaAllapot>().get_hatter_munka() {
-        if Instant::now() >= leallas_hatarido {
-            return Err(format!("a fénycsík nem állt le: {nev}"));
-        }
-        lep(proba);
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    feny_eltunik(proba, nev)?;
     Ok(true)
+}
+
+fn valodi_mentes_pad(
+    nev: &str,
+) -> Result<(Proba, crate::athelyezes::tesztek::Tar, PathBuf), String> {
+    use crate::athelyezes::tesztek::{ir, Tar};
+    use crate::kepernyokep::picasapy_referencia_fajl;
+    let tar = Tar::uj(nev)?;
+    let lib = tar.mappa("keptar")?;
+    let mappa = lib.join("Nyári képek");
+    let bemenet = picasapy_referencia_fajl("picasapy-mentes-872/bemenet.jpg")?;
+    let jpg = std::fs::read(bemenet).map_err(|h| h.to_string())?;
+    ir(&mappa.join("kep.jpg"), &jpg)?;
+    ir(&mappa.join(".picasa.ini"), b"[kep.jpg]\nfilters=sepia=1;\n")?;
+    let mut proba = Proba::uj_szerkesztovel(680, None)?;
+    proba.kezelo.gyoker = lib.clone();
+    let mut uj = crate::racsmodell::Allapot::uj(4, std::sync::Arc::clone(&proba.kezelo.munkak));
+    uj.hozzaad(
+        Mappa {
+            ut: mappa.clone(),
+            nev: "Nyári képek".into(),
+            fotok: vec![Foto {
+                ut: mappa.join("kep.jpg"),
+                meret: 1,
+                mtime_ns: 0,
+            }],
+        },
+        1,
+    );
+    *proba.kezelo.allapot.borrow_mut() = uj;
+    proba.kezelo.modell.ujraepit();
+    belyegkepek_megjottek(&mut proba)?;
+    while proba.kezelo.munkak.hossz() > 0 {
+        let _ = proba.kezelo.munkak.kivesz();
+    }
+    lep(&mut proba);
+    Ok((proba, tar, mappa))
 }
 
 #[test]
@@ -122,10 +177,13 @@ fn a_fenycsik_a_hianyzo_hattermunkakat_es_az_indulast_is_koveti() -> Result<(), 
     })? {
         hianyzo.push("importálás");
     }
-    if !feny_forras(&mut proba, "mappa áthelyezése", |proba, fut| {
-        proba.app.global::<AthelyezesAllapot>().set_mappa_mozog(fut);
+    if !feny_forras(&mut proba, "importforrás beolvasása", |proba, fut| {
+        proba
+            .app
+            .global::<ImportalasAllapot>()
+            .set_beolvasas_fut(fut);
     })? {
-        hianyzo.push("mappa áthelyezése");
+        hianyzo.push("importforrás beolvasása");
     }
     if !feny_forras(&mut proba, "csoportos szerkesztés", |_, fut| {
         crate::felulet::csoportos_szerkesztes_felulet::teszt_munka_fut_beallit(fut);
@@ -157,45 +215,286 @@ fn a_fenycsik_a_hianyzo_hattermunkakat_es_az_indulast_is_koveti() -> Result<(), 
     })? {
         hianyzo.push("kollázs készítése");
     }
+    if !hianyzo.is_empty() {
+        return Err(format!(
+            "a fénycsík nem követi ezeket: {}",
+            hianyzo.join(", ")
+        ));
+    }
 
-    let worker =
-        crate::szerkeszto_munkas::SzerkesztoMunkas::indit(proba.kezelo.eredmeny_ki.clone());
-    let (release_ki, release_be) = std::sync::mpsc::channel();
-    let (entered_ki, entered_be) = std::sync::mpsc::channel();
-    worker.teszt_mentes_kaput_beallit(release_be, entered_ki);
+    // Valódi Mentés és Visszaállítás (mentes-eredeti szál), valamint Mentés másként (mentes-masolat)
+    // külön szálon, mert a Slint tesztplatformja szálanként egyszer indítható (#967)
+    std::thread::spawn(|| -> Result<(), String> {
+        let (mut m_proba, _m_tar, m_mappa) = valodi_mentes_pad("967-mentes-valodi")?;
+        m_proba.kep_kattintas(0, &[])?;
+        let (indult_ki, indult_be) = std::sync::mpsc::channel();
+        let (enged_ki, enged_be) = std::sync::mpsc::channel();
+        m_proba
+            ._mentes
+            .as_ref()
+            .ok_or("nincs mentési őrző")?
+            .2
+            .teszt_kaput_beallit(indult_ki, enged_be);
+        m_proba.app.global::<crate::MentesAllapot>().invoke_kerve();
+        let hatar = Instant::now() + Duration::from_secs(3);
+        while m_proba.app.global::<crate::MentesAllapot>().get_parbeszed() != 1 {
+            if Instant::now() >= hatar {
+                return Err("a Mentés kérdésablaka nem nyílt meg".into());
+            }
+            slint::platform::update_timers_and_animations();
+            lep(&mut m_proba);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        m_proba
+            .app
+            .global::<crate::MentesAllapot>()
+            .invoke_valasz(true, false);
+        indult_be
+            .recv_timeout(Duration::from_secs(2))
+            .map_err(|h| format!("a mentes-eredeti szál nem indult el: {h}"))?;
+        feny_felvillan(&mut m_proba, "valódi Mentés")?;
+        let _ = enged_ki.send(());
+        feny_eltunik(&mut m_proba, "valódi Mentés")?;
+        assert!(
+            m_mappa.join(".picasaoriginals").join("kep.jpg").is_file(),
+            "a valódi Mentés nem készített eredeti másolatot"
+        );
+
+        // Valódi Eredeti visszaállítása (mentes-eredeti szál)
+        let (v_indult_ki, v_indult_be) = std::sync::mpsc::channel();
+        let (v_enged_ki, v_enged_be) = std::sync::mpsc::channel();
+        m_proba
+            ._mentes
+            .as_ref()
+            .ok_or("nincs mentési őrző")?
+            .2
+            .teszt_kaput_beallit(v_indult_ki, v_enged_be);
+        m_proba
+            .app
+            .global::<crate::MentesAllapot>()
+            .invoke_vissza_kerve();
+        lep(&mut m_proba);
+        m_proba
+            .app
+            .global::<crate::MentesAllapot>()
+            .invoke_vissza_valasz(1);
+        let v_hatar = Instant::now() + Duration::from_secs(3);
+        while v_indult_be.try_recv().is_err() {
+            if Instant::now() >= v_hatar {
+                return Err("a visszaállítás szála nem indult el".into());
+            }
+            slint::platform::update_timers_and_animations();
+            lep(&mut m_proba);
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        feny_felvillan(&mut m_proba, "valódi Visszaállítás")?;
+        let _ = v_enged_ki.send(());
+        feny_eltunik(&mut m_proba, "valódi Visszaállítás")?;
+
+        // Valódi Mentés másként (mentes-masolat szál)
+        let (s_indult_ki, s_indult_be) = std::sync::mpsc::channel();
+        let (s_enged_ki, s_enged_be) = std::sync::mpsc::channel();
+        let cel_kep = m_mappa.join("masolat.jpg");
+        let cel_v = cel_kep.clone();
+        let mento_zar = std::sync::Mutex::new(Some((s_indult_ki, s_enged_be)));
+        let _masolat_orzo = crate::mentes_masolat::bekot_mentovel(
+            &m_proba.app,
+            &m_proba.kezelo.allapot,
+            std::sync::Arc::new(move |_| Ok(Some(cel_v.clone()))),
+            std::sync::Arc::new(move |forras, cel| {
+                if let Ok(mut g) = mento_zar.lock() {
+                    if let Some((ki, be)) = g.take() {
+                        let _ = ki.send(());
+                        let _ = be.recv();
+                    }
+                }
+                let cel = cel.ok_or(crate::mentes_masolat::MentesHiba::Lemez)?;
+                std::fs::copy(forras, cel).map_err(|_| crate::mentes_masolat::MentesHiba::Lemez)?;
+                Ok(cel.to_path_buf())
+            }),
+        );
+        m_proba
+            .app
+            .global::<MenuAllapot>()
+            .invoke_mentes_kerve(true);
+        s_indult_be
+            .recv_timeout(Duration::from_secs(2))
+            .map_err(|h| format!("a mentes-masolat szál nem indult el: {h}"))?;
+        feny_felvillan(&mut m_proba, "valódi Mentés másként")?;
+        let _ = s_enged_ki.send(());
+        feny_eltunik(&mut m_proba, "valódi Mentés másként")?;
+        assert!(cel_kep.is_file(), "a Mentés másként nem írt fájlt");
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a mentés próbaszála összeomlott".to_owned())??;
+
+    // Valódi mappaáthelyezés (athelyezes_felulet_mappa)
+    std::thread::spawn(|| -> Result<(), String> {
+        let (mut a_proba, a_tar, a_forras) = valodi_mentes_pad("967-mappa-valodi")?;
+        let cel_szulo = a_tar.mappa("cel_szulo")?;
+        let cel_v = cel_szulo.clone();
+        a_proba
+            .kezelo
+            .athelyezes
+            .teszt_mappa_valaszto(std::sync::Arc::new(move |_, _| Ok(Some(cel_v.clone()))));
+        let (a_enged_ki, a_felold_be) = std::sync::mpsc::channel();
+        let (a_elert_ki, a_elert_be) = std::sync::mpsc::channel();
+        a_proba
+            .kezelo
+            .szerkeszto_munkas
+            .as_ref()
+            .ok_or("nincs szerkesztő munkás")?
+            .kapu()
+            .teszt_zaras_utan_megall(a_felold_be, a_elert_ki);
+        a_proba
+            .kezelo
+            .felulet_ki
+            .send(
+                crate::felulet::racs_felulet::FeluletiEsemeny::MappaAthelyezesKerelem(
+                    a_forras.clone(),
+                ),
+            )
+            .map_err(|h| h.to_string())?;
+        let a_hatar = Instant::now() + Duration::from_secs(3);
+        while a_elert_be.try_recv().is_err() {
+            if Instant::now() >= a_hatar {
+                return Err("a valódi mappaáthelyezés nem érte el a kaput".into());
+            }
+            lep(&mut a_proba);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        feny_felvillan(&mut a_proba, "valódi mappaáthelyezés")?;
+        let _ = a_enged_ki.send(());
+        feny_eltunik(&mut a_proba, "valódi mappaáthelyezés")?;
+        assert!(
+            cel_szulo.join("Nyári képek").is_dir(),
+            "a valódi mappaáthelyezés nem mozgatta át a mappát"
+        );
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "az áthelyezés próbaszála összeomlott".to_owned())??;
+    Ok(())
+}
+
+#[test]
+fn a_picasapyban_nem_jelzo_muveletek_nem_adnak_fenycsikot() -> Result<(), String> {
+    let (mut proba, _tar, mappa) = valodi_mentes_pad("967-ellenproba")?;
+    let (enged_ki, enged_be) = std::sync::mpsc::channel();
+    let (indult_ki, indult_be) = std::sync::mpsc::channel();
+    let munkas = proba
+        .kezelo
+        .szerkeszto_munkas
+        .as_ref()
+        .ok_or("nincs szerkesztő munkás")?
+        .clone();
+    munkas.teszt_mentes_kaput_beallit(enged_be, indult_ki);
     let foto = Foto {
-        ut: PathBuf::from("album/0.jpg"),
+        ut: mappa.join("kep.jpg"),
         meret: 1,
         mtime_ns: 0,
     };
-    assert!(worker.mentes(0, &foto, 1, "sepia=1;".into(), None));
-    entered_be
+    assert!(munkas.mentes(0, &foto, 1, "sepia=1;".into(), None));
+    indult_be
         .recv_timeout(Duration::from_secs(2))
-        .map_err(|hiba| hiba.to_string())?;
-    assert!(worker.mentes_fut(), "a kapun váró mentés számlálva van");
-    proba.kezelo.szerkeszto_munkas = Some(worker.clone());
-    let mut release_ki = Some(release_ki);
-    let mentes_latszott = feny_forras(&mut proba, "képmentés", |_, fut| {
-        if !fut {
-            if let Some(release) = release_ki.take() {
-                let _ = release.send(());
-            }
+        .map_err(|h| h.to_string())?;
+    let veg = Instant::now() + Duration::from_millis(400);
+    while Instant::now() < veg {
+        lep(&mut proba);
+        assert!(
+            !proba.app.global::<KeptalcaAllapot>().get_hatter_munka(),
+            "a szerkesztő .picasa.ini-sora nem adhat fénycsíkot"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = enged_ki.send(());
+    let _ = munkas.varj_kilepeskor(Duration::from_secs(2));
+
+    // A csoportos forgatás, tükrözés és csillagozás a PicasaPy-ban sem jelentkezik be
+    let ki = proba.kezelo.felulet_ki.clone();
+    let _orzo = crate::felulet::csoportos_szerkesztes_felulet::bekot(
+        &proba.app,
+        &proba.kezelo.allapot,
+        ki,
+        &mappa,
+    );
+    proba.kep_kattintas(0, &[])?;
+    for azonosito in [
+        "menuBatchRotateRight",
+        "jelTukrozesVizszintes",
+        "jelCsillagValtas",
+    ] {
+        let (c_indult_ki, c_indult_be) = std::sync::mpsc::channel();
+        let (c_enged_ki, c_enged_be) = std::sync::mpsc::channel();
+        crate::felulet::csoportos_szerkesztes_felulet::teszt_kovetkezo_munkat_lassit(
+            c_indult_ki,
+            c_enged_be,
+        );
+        proba
+            .app
+            .global::<MenuAllapot>()
+            .invoke_csoportos_kerve(azonosito.into());
+        c_indult_be
+            .recv_timeout(Duration::from_secs(2))
+            .map_err(|h| format!("{azonosito} nem indult el: {h}"))?;
+        let c_veg = Instant::now() + Duration::from_millis(400);
+        while Instant::now() < c_veg {
+            lep(&mut proba);
+            assert!(
+                !proba.app.global::<KeptalcaAllapot>().get_hatter_munka(),
+                "{azonosito} nem adhat fénycsíkot"
+            );
+            std::thread::sleep(Duration::from_millis(20));
         }
-    })?;
-    if !mentes_latszott {
-        hianyzo.push("képmentés");
+        let _ = c_enged_ki.send(());
+        lep(&mut proba);
+        // a forgatás és tükrözés újrakéri a bélyegképet: ezt lezárjuk a következő lépés előtt
+        belyegkepek_megjottek(&mut proba)?;
+        while proba.kezelo.munkak.hossz() > 0 {
+            let _ = proba.kezelo.munkak.kivesz();
+        }
+        lep(&mut proba);
     }
-    if worker.varj_kilepeskor(Duration::from_secs(2)) != Some(true) {
-        return Err("a próba képmentése nem zárult le".into());
+
+    // Az importforrás beolvasása valós forrásmappán át beindítja a jelzőt (#967)
+    let forras_mappa = mappa.clone();
+    proba.kezelo.importalas.teszthez_forrast_beallit(
+        &proba.app,
+        crate::importalas::Forras::Mappa(forras_mappa.to_string_lossy().into_owned()),
+        None,
+    );
+    assert!(
+        proba.app.global::<ImportalasAllapot>().get_beolvasas_fut(),
+        "az importforrás beolvasása elindult"
+    );
+    let t = Instant::now();
+    proba.kezelo.allapotsor_utem(&proba.app, t);
+    proba
+        .kezelo
+        .allapotsor_utem(&proba.app, t + Duration::from_millis(350));
+    assert!(
+        proba.app.global::<KeptalcaAllapot>().get_hatter_munka(),
+        "importforrás beolvasása közben nincs fénycsík"
+    );
+    let b_hatar = Instant::now() + Duration::from_secs(3);
+    while proba.app.global::<ImportalasAllapot>().get_beolvasas_fut() {
+        if Instant::now() >= b_hatar {
+            return Err("az importforrás beolvasása nem fejeződött be".into());
+        }
+        lep(&mut proba);
+        std::thread::sleep(Duration::from_millis(10));
     }
-    if hianyzo.is_empty() {
-        Ok(())
-    } else {
-        Err(format!(
-            "a fénycsík nem követi ezeket: {}",
-            hianyzo.join(", ")
-        ))
-    }
+    let t_kesz = t + Duration::from_millis(400);
+    proba.kezelo.allapotsor_utem(&proba.app, t_kesz);
+    proba
+        .kezelo
+        .allapotsor_utem(&proba.app, t_kesz + Duration::from_millis(600));
+    assert!(
+        !proba.app.global::<KeptalcaAllapot>().get_hatter_munka(),
+        "az importforrás beolvasása után nem állt le a fénycsík"
+    );
+    Ok(())
 }
 
 #[test]
@@ -203,7 +502,7 @@ fn keresofokuszos_escape_megszakitja_a_huzast_a_keresest_meghagyja() -> Result<(
     let mut proba = Proba::uj(680)?;
     // A kereső fixture-je egy képet tartalmaz, így a keresés eredménye egy találat.
     let foto = Foto {
-        ut: PathBuf::from("album/0.jpg"),
+        ut: PathBuf::from("album").join("0.jpg"),
         meret: 1,
         mtime_ns: 0,
     };
@@ -246,10 +545,14 @@ fn keresofokuszos_escape_megszakitja_a_huzast_a_keresest_meghagyja() -> Result<(
     );
     let kezdo = proba.cella_kozepe(0)?;
     egeresemeny(&proba.app, kezdo, PointerEventButton::Left, true);
-    huzas_mozog(&proba, (340.0, 150.0));
+    huzas_mozog(&proba, UJ_ALBUM_CEL);
     assert!(
         proba.app.global::<AthelyezesAllapot>().get_huzas(),
         "a találat húzása elindult"
+    );
+    assert!(
+        uj_album_cel(&proba.app),
+        "megszakítás nélkül itt nyílna az új album"
     );
     assert!(
         proba.app.global::<KeresoAllapot>().get_mezo_fokuszban(),
@@ -265,13 +568,12 @@ fn keresofokuszos_escape_megszakitja_a_huzast_a_keresest_meghagyja() -> Result<(
         !proba.app.global::<AthelyezesAllapot>().get_huzas(),
         "az Escape után nincs függő húzás"
     );
-    egeresemeny(&proba.app, (340.0, 150.0), PointerEventButton::Left, false);
-    lep(&mut proba);
-    assert_ne!(
-        proba.app.global::<AthelyezesAllapot>().get_lap(),
-        AthelyezesLap::UjMappa,
-        "a felengedés nem nyit albumot"
+    assert!(
+        !uj_album_cel(&proba.app),
+        "az Escape után eltűnt a célkiemelés"
     );
+    egeresemeny(&proba.app, UJ_ALBUM_CEL, PointerEventButton::Left, false);
+    felengedes_utan_nem_ejt(&mut proba);
     Ok(())
 }
 
@@ -281,8 +583,12 @@ fn a_racs_cancel_esemenye_megszakitja_a_huzast() -> Result<(), String> {
     proba.kep_kattintas(0, &[])?;
     let kezdo = proba.cella_kozepe(0)?;
     egeresemeny(&proba.app, kezdo, PointerEventButton::Left, true);
-    huzas_mozog(&proba, (340.0, 150.0));
+    huzas_mozog(&proba, UJ_ALBUM_CEL);
     assert!(proba.app.global::<AthelyezesAllapot>().get_huzas());
+    assert!(
+        uj_album_cel(&proba.app),
+        "megszakítás nélkül itt nyílna az új album"
+    );
     proba
         .app
         .window()
@@ -292,12 +598,12 @@ fn a_racs_cancel_esemenye_megszakitja_a_huzast() -> Result<(), String> {
         !proba.app.global::<AthelyezesAllapot>().get_huzas(),
         "a rács cancel eseménye leállítja a húzást"
     );
-    egeresemeny(&proba.app, (340.0, 150.0), PointerEventButton::Left, false);
-    assert_ne!(
-        proba.app.global::<AthelyezesAllapot>().get_lap(),
-        AthelyezesLap::UjMappa,
-        "a felengedés nem nyit albumot"
+    assert!(
+        !uj_album_cel(&proba.app),
+        "a cancel után eltűnt a célkiemelés"
     );
+    egeresemeny(&proba.app, UJ_ALBUM_CEL, PointerEventButton::Left, false);
+    felengedes_utan_nem_ejt(&mut proba);
     Ok(())
 }
 
@@ -313,6 +619,10 @@ fn a_talca_cancel_esemenye_megszakitja_a_huzast() -> Result<(), String> {
     huzas_mozog(&proba, (80.0, 360.0));
     huzas_mozog(&proba, UJ_ALBUM_CEL);
     assert!(proba.app.global::<AthelyezesAllapot>().get_huzas());
+    assert!(
+        uj_album_cel(&proba.app),
+        "megszakítás nélkül itt nyílna az új album"
+    );
     proba
         .app
         .window()
@@ -322,8 +632,12 @@ fn a_talca_cancel_esemenye_megszakitja_a_huzast() -> Result<(), String> {
         !proba.app.global::<AthelyezesAllapot>().get_huzas(),
         "a tálca cancel eseménye leállítja a húzást"
     );
+    assert!(
+        !uj_album_cel(&proba.app),
+        "a cancel után eltűnt a célkiemelés"
+    );
     egeresemeny(&proba.app, UJ_ALBUM_CEL, PointerEventButton::Left, false);
-    lep(&mut proba);
+    felengedes_utan_nem_ejt(&mut proba);
     assert_eq!(
         proba.app.get_albumok().row_count(),
         0,

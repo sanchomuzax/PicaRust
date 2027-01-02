@@ -124,6 +124,27 @@ pub(super) fn kulso_db(utak: &[PathBuf], gyorstar: Option<&Path>) -> usize {
         .count()
 }
 
+#[cfg(test)]
+impl super::Lezaro {
+    pub(crate) fn teszt_kaput_beallit(
+        &self,
+        indult: std::sync::mpsc::Sender<()>,
+        enged: std::sync::mpsc::Receiver<()>,
+    ) {
+        let _ = self.keres.send(super::Keres::TesztKapu(indult, enged));
+    }
+}
+
+#[cfg(test)]
+pub(super) fn teszt_kapun_var(
+    kapu: &mut Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>,
+) {
+    if let Some((indult, enged)) = kapu.take() {
+        let _ = indult.send(());
+        let _ = enged.recv();
+    }
+}
+
 impl Felulet {
     /// A Visszaállítás kérdése a kijelölt képekre; a lemezt csak a gombja után vizsgáljuk.
     pub(super) fn vissza_kerdes(&self, app: &AppWindow, utak: Vec<PathBuf>) {
@@ -169,6 +190,7 @@ impl Felulet {
             .set_mentes_visszaallitas(visszaallitas);
         sor.haladas = (0, if visszaallitas { utak.len() } else { 0 });
         if self.keres.send(Keres::Vissza(muvelet, utak)).is_ok() {
+            app.global::<HibasavAllapot>().set_mentes_eredeti_fut(true);
             haladas_mutatasa(app, sor.haladas);
         } else {
             sor.foglalt = false;

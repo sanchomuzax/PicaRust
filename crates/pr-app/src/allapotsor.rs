@@ -17,7 +17,8 @@ use slint::{ComponentHandle, SharedString};
 use self::hattermunka::{Hatterjelzo, MunkaHelyzet};
 use super::Kezelo;
 use crate::felulet_generalt::{
-    AthelyezesAllapot, DuplikatumAllapot, ImportalasAllapot, KeptalcaAllapot, KeresoAllapot,
+    AthelyezesAllapot, DuplikatumAllapot, HibasavAllapot, ImportalasAllapot, KeptalcaAllapot,
+    KeresoAllapot,
 };
 use crate::idobelyeg::NaptariNap;
 use crate::munkasok::{AllapotAdatok, Foto};
@@ -667,6 +668,8 @@ impl Kezelo {
 
     fn munkahelyzet(&self, app: &AppWindow) -> MunkaHelyzet {
         let arc = &self.arc_szamlalo;
+        let import = app.global::<ImportalasAllapot>();
+        let hibasav = app.global::<HibasavAllapot>();
         MunkaHelyzet {
             mappak_toltese: self.indulo.kesz && !self.mappa_sor.is_empty(),
             indulo_betoltes: !self.indulo.kesz,
@@ -682,14 +685,13 @@ impl Kezelo {
             poszter_keszul: app.global::<crate::PoszterAllapot>().get_keszul(),
             kollazs_keszul: app.get_kollazs_keszul(),
             exportalas: crate::exportalas::export_fut(),
-            importalas: app.global::<ImportalasAllapot>().get_importalas_fut(),
+            importalas: import.get_importalas_fut() || import.get_beolvasas_fut(),
             mappa_athelyezes: app.global::<AthelyezesAllapot>().get_mappa_mozog(),
             csoportos_szerkesztes: crate::felulet::csoportos_szerkesztes_felulet::munka_fut(),
             duplikatumkereses: app.global::<DuplikatumAllapot>().get_keres_folyamatban(),
-            kep_mentes: self
-                .szerkeszto_munkas
-                .as_ref()
-                .is_some_and(crate::szerkeszto_munkas::SzerkesztoMunkas::mentes_fut),
+            kep_mentes: hibasav.get_mentes_haladas()
+                || hibasav.get_mentes_db() > 0
+                || hibasav.get_mentes_eredeti_fut(),
             nezo_nyitva: app.get_nezo_nyitva(),
         }
     }
