@@ -45,6 +45,8 @@ impl Hattermunka {
 pub(super) struct MunkaHelyzet {
     /// A beolvasott mappák még a rácsba töltődnek.
     pub(super) mappak_toltese: bool,
+    /// A gyűjtemény kezdeti beolvasása még tart; csak a fény sáv forrása.
+    pub(super) indulo_betoltes: bool,
     /// A kereső szála a módosult mappák indexét frissíti.
     pub(super) modositott_mappak: bool,
     /// A látszó cellák kértek bélyegképet, amely még nem érkezett meg.
@@ -60,6 +62,18 @@ pub(super) struct MunkaHelyzet {
     pub(super) poszter_keszul: bool,
     /// A kollázs készítése fut, a fény sáv forrása (#967).
     pub(super) kollazs_keszul: bool,
+    /// A képek exportja fut (#967).
+    pub(super) exportalas: bool,
+    /// Képek importja fut (#967).
+    pub(super) importalas: bool,
+    /// Mappák áthelyezése fut (#967).
+    pub(super) mappa_athelyezes: bool,
+    /// Kötegelt szerkesztés vár vagy fut (#967).
+    pub(super) csoportos_szerkesztes: bool,
+    /// A duplikátumkeresés fut (#967).
+    pub(super) duplikatumkereses: bool,
+    /// Képmentés vár vagy fut (#967).
+    pub(super) kep_mentes: bool,
     pub(super) nezo_nyitva: bool,
 }
 
@@ -117,6 +131,7 @@ impl Hatterjelzo {
             .is_none_or(|ido| most.saturating_duration_since(ido) >= TETLENSEG);
         let csendben = tetlen && !helyzet.nezo_nyitva;
         let fut = helyzet.mappak_toltese
+            || helyzet.indulo_betoltes
             || helyzet.modositott_mappak
             || helyzet.lathato_belyegkepek
             || helyzet.hatter_belyegkepek
@@ -124,7 +139,13 @@ impl Hatterjelzo {
             || helyzet.szinindexeles
             || helyzet.szerkesztesi_elonezet
             || helyzet.poszter_keszul
-            || helyzet.kollazs_keszul;
+            || helyzet.kollazs_keszul
+            || helyzet.exportalas
+            || helyzet.importalas
+            || helyzet.mappa_athelyezes
+            || helyzet.csoportos_szerkesztes
+            || helyzet.duplikatumkereses
+            || helyzet.kep_mentes;
         if !fut {
             self.sav_foglalt_ota = None;
             if self
@@ -297,8 +318,9 @@ mod sav_tesztek {
     /// csendidő letelte után visszatér (#967).
     #[test]
     fn minden_forras_savot_ad_es_a_csend_utan_visszater() {
-        let forrasok: [fn(&mut MunkaHelyzet); 9] = [
+        let forrasok: [fn(&mut MunkaHelyzet); 16] = [
             |h| h.mappak_toltese = true,
+            |h| h.indulo_betoltes = true,
             |h| h.modositott_mappak = true,
             |h| h.lathato_belyegkepek = true,
             |h| h.hatter_belyegkepek = true,
@@ -307,6 +329,12 @@ mod sav_tesztek {
             |h| h.szerkesztesi_elonezet = true,
             |h| h.poszter_keszul = true,
             |h| h.kollazs_keszul = true,
+            |h| h.exportalas = true,
+            |h| h.importalas = true,
+            |h| h.mappa_athelyezes = true,
+            |h| h.csoportos_szerkesztes = true,
+            |h| h.duplikatumkereses = true,
+            |h| h.kep_mentes = true,
         ];
         for (sorszam, forras) in forrasok.into_iter().enumerate() {
             let (mut jelzo, t) = (Hatterjelzo::default(), Instant::now());

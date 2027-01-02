@@ -1,8 +1,8 @@
 //! A képtálca hiányzó felső sora, infósávja és albumejtései (#967).
 use super::*;
 use crate::felulet::athelyezes_felulet::cel_a_pontban;
-use crate::felulet_generalt::KeresoAllapot;
-use slint::PhysicalSize;
+use crate::felulet_generalt::{DuplikatumAllapot, ImportalasAllapot, KeresoAllapot};
+use slint::{platform::WindowEvent, PhysicalSize, SharedString};
 use std::io::Write;
 use std::time::{Duration, Instant};
 const CSILLAG_GOMB: (f32, f32) = (380.0, 607.0);
@@ -558,99 +558,7 @@ fn ablakszelesites_utan_a_talca_tobb_kepet_mutat() -> Result<(), String> {
     assert_eq!(latszik(&proba), 100, "szélesítés után");
     Ok(())
 }
-fn huzas_mozog(proba: &Proba, pont: (f32, f32)) {
-    let position = LogicalPosition::new(pont.0, pont.1);
-    proba
-        .app
-        .window()
-        .dispatch_event(WindowEvent::PointerMoved { position });
-}
-/// A felengedés utáni eseményeket megvárja, a megszakított húzás nem ejthet (#967).
-fn felengedes_utan_nem_ejt(proba: &mut Proba) {
-    for _ in 0..50 {
-        lep(proba);
-        assert_ne!(
-            proba.app.global::<AthelyezesAllapot>().get_lap(),
-            AthelyezesLap::UjMappa,
-            "a megszakított húzás új albumot nyitott"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
-}
-/// Escape a célkiemelés fölött: kiemelés el, húzás nem indul újra, nem ejt (#967).
-fn escape_megszakit(proba: &mut Proba) -> Result<(), String> {
-    assert!(uj_album_cel(&proba.app), "húzás közben nincs célkiemelés");
-    let talca_elotte = talca_utak();
-    // a mappasor fölött valódi kiemelés áll, nem üres az állítás (#967)
-    let (_, mappa_pont) = mappasor(proba, "album")?;
-    huzas_mozog(proba, mappa_pont);
-    assert!(
-        proba.app.global::<AthelyezesAllapot>().get_cel_sor() >= 0,
-        "nincs mappasor kiemelés"
-    );
-    proba.billentyu(Key::Escape);
-    assert!(
-        !uj_album_cel(&proba.app),
-        "az Escape után megmaradt a kiemelés"
-    );
-    assert_eq!(
-        proba.app.global::<AthelyezesAllapot>().get_cel_sor(),
-        -1,
-        "mappasor kiemelés maradt"
-    );
-    assert!(
-        !proba.app.global::<AthelyezesAllapot>().get_huzas(),
-        "az Escape után fut tovább a húzás"
-    );
-    huzas_mozog(proba, (UJ_ALBUM_CEL.0 + 4.0, UJ_ALBUM_CEL.1));
-    assert!(!uj_album_cel(&proba.app), "a megszakított húzás újraindult");
-    egeresemeny(&proba.app, UJ_ALBUM_CEL, PointerEventButton::Left, false);
-    felengedes_utan_nem_ejt(proba);
-    assert_eq!(talca_elotte.len(), 1, "húzás előtt a kép a tálcán áll");
-    assert_eq!(talca_utak(), talca_elotte, "a megszakítás a tálcához nyúlt");
-    Ok(())
-}
-fn escape_utan_uj_huzas(
-    proba: &mut Proba,
-    kezdo: (f32, f32),
-    fajl: &std::path::Path,
-) -> Result<(), String> {
-    proba.menut_rajzol();
-    egeresemeny(&proba.app, kezdo, PointerEventButton::Left, true);
-    huzas_mozog(proba, (120.0, 400.0));
-    huzas_mozog(proba, UJ_ALBUM_CEL);
-    escape_megszakit(proba)?;
-    proba.menut_rajzol();
-    egeresemeny(&proba.app, kezdo, PointerEventButton::Left, true);
-    huzas_mozog(proba, (120.0, 400.0));
-    huzas_mozog(proba, UJ_ALBUM_CEL);
-    assert!(uj_album_cel(&proba.app), "az új húzás nem indult el");
-    egeresemeny(&proba.app, UJ_ALBUM_CEL, PointerEventButton::Left, false);
-    uj_album_tagjai(proba, fajl, 1)
-}
-#[test]
-fn az_escape_a_talcarol_huzast_a_cel_kiemelesevel_egyutt_szakitja_meg() -> Result<(), String> {
-    let mut proba = Proba::uj(680)?;
-    let (_tar, fajlok) = lemezes_mappa(&mut proba)?;
-    proba.kep_kattintas(6, &[])?;
-    bal(&mut proba, ELSO_BELYEG);
-    escape_utan_uj_huzas(&mut proba, ELSO_BELYEG, &fajlok[0])?;
-    // az új album megnyílik, ez törli a kijelölést, és a nem megtartott kép lekerül a tálcáról
-    // (PicasaPy `Main.qml`, `openAlbum`: `clearSelection`)
-    assert!(
-        talca_utak().is_empty(),
-        "az új album után is ott a kijelölt kép"
-    );
-    Ok(())
-}
-#[test]
-fn az_escape_a_racsbol_huzast_is_megszakitja_es_az_uj_huzas_elindul() -> Result<(), String> {
-    let mut proba = Proba::uj(680)?;
-    let (_tar, fajlok) = lemezes_mappa(&mut proba)?;
-    proba.kep_kattintas(6, &[])?;
-    let kezdo = proba.cella_kozepe(6)?;
-    escape_utan_uj_huzas(&mut proba, kezdo, &fajlok[0])
-}
-
+#[path = "keptalca_felulet_967_maradek_tesztek.rs"]
+mod huzas_tesztek;
 #[path = "infosav_feny_967_tesztek.rs"]
 mod infosav_feny;

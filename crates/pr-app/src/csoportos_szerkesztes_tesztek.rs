@@ -16,6 +16,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+pub(crate) fn teszt_munka_fut_beallit(fut: bool) {
+    if fut {
+        super::sor_kapu::fuggo_effekt_novelese();
+    } else {
+        super::sor_kapu::fuggo_effekt_nullazasa();
+    }
+}
+
 type Eredmeny = Result<(), String>;
 #[path = "csoportos_befejezes_tesztek.rs"]
 mod befejezes;
