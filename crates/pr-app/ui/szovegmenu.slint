@@ -65,7 +65,16 @@ export component SzovegMenuFogo inherits TouchArea {
     in property <bool> visszavonhato;
     in property <bool> csak-olvashato: false;
     in property <bool> jelszo: false;
+    in property <bool> fokuszban: false;
     callback fokusz-kerve();
+
+    changed fokuszban => {
+        if (self.fokuszban) {
+            SzovegMenuAllapot.jelszo = root.jelszo;
+        } else if (root.jelszo) {
+            SzovegMenuAllapot.jelszo = false;
+        }
+    }
 
     // Rejtett próba-TextInput a vágólap ellenőrzésére (#516): a Slint nem ad közvetlen
     // vágólap-lekérdezést, a paste() viszont beilleszti a vágólap szövegét a próba mezőbe.

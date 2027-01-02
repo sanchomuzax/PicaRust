@@ -261,6 +261,12 @@ impl TitokTar for RendszerKulcstar {
         #[cfg(target_os = "macos")]
         {
             // a jelszó a parancsargumentum helyett a szabványos bemeneten megy be (`security -i`)
+            let parancs = format!(
+                "add-generic-password -U -s {} -a {} -w {}\n",
+                macos_idezojelbe(szolgaltatas)?,
+                macos_idezojelbe(fiok)?,
+                macos_idezojelbe(jelszo)?,
+            );
             let mut gyerek = Command::new("security")
                 .arg("-i")
                 .stdin(Stdio::piped())
@@ -269,12 +275,6 @@ impl TitokTar for RendszerKulcstar {
                 .spawn()
                 .map_err(|_| "A rendszer kulcstára nem érhető el.".to_owned())?;
             if let Some(mut bemenet) = gyerek.stdin.take() {
-                let parancs = format!(
-                    "add-generic-password -U -s {} -a {} -w {}\n",
-                    macos_idezojelbe(szolgaltatas),
-                    macos_idezojelbe(fiok),
-                    macos_idezojelbe(jelszo),
-                );
                 bemenet
                     .write_all(parancs.as_bytes())
                     .map_err(|_| "A rendszer kulcstára nem érhető el.".to_owned())?;
@@ -328,8 +328,20 @@ impl TitokTar for RendszerKulcstar {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn macos_idezojelbe(ertek: &str) -> String {
+pub(crate) fn van_vezerlo_karakter(ertek: &str) -> bool {
+    ertek
+        .chars()
+        .any(|k| k.is_control() || matches!(k, '\u{2028}' | '\u{2029}'))
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn macos_idezojelbe(ertek: &str) -> Result<String, String> {
+    if van_vezerlo_karakter(ertek) {
+        return Err(
+            "A kulcstárnak adott szöveg nem tartalmazhat sortörést vagy vezérlőkaraktert."
+                .to_owned(),
+        );
+    }
     let mut ki = String::with_capacity(ertek.len() + 2);
     ki.push('"');
     for k in ertek.chars() {
@@ -339,7 +351,7 @@ fn macos_idezojelbe(ertek: &str) -> String {
         ki.push(k);
     }
     ki.push('"');
-    ki
+    Ok(ki)
 }
 
 /// Beállítás-hordozó: valódi INI-mappa vagy írható teszttároló.
@@ -433,6 +445,14 @@ impl<'a> FtpFiokTar<'a> {
         (nev, kiszolgalo, felhasznalo, gyoker): (&str, &str, &str, &str),
         jelszo: &str,
     ) -> Result<FtpFiok, String> {
+        if [nev, kiszolgalo, felhasznalo, gyoker, jelszo]
+            .iter()
+            .any(|s| van_vezerlo_karakter(s))
+        {
+            return Err(
+                "Az FTP-fiók mezői nem tartalmazhatnak sortörést vagy vezérlőkaraktert.".to_owned(),
+            );
+        }
         let nev = nev.trim();
         let kiszolgalo = kiszolgalo.trim();
         let felhasznalo = felhasznalo.trim();
@@ -448,12 +468,6 @@ impl<'a> FtpFiokTar<'a> {
             return Err(
                 "A fióknév, a kiszolgáló és a felhasználónév megadása kötelező.".to_owned(),
             );
-        }
-        if [nev, kiszolgalo, felhasznalo, gyoker, jelszo]
-            .iter()
-            .any(|s| s.contains('\r') || s.contains('\n'))
-        {
-            return Err("Az FTP-fiók mezői nem tartalmazhatnak sortörést.".to_owned());
         }
         if gyoker.split('/').any(|resz| resz == "." || resz == "..") {
             return Err("Az FTP gyökérmappájának útvonala érvénytelen.".to_owned());

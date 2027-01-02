@@ -412,3 +412,90 @@ fn ftp_feltoltes_elutasitja_a_szimbolikus_linket_991() -> Result<(), String> {
     assert!(hiba.contains("szimbolikus"), "{hiba}");
     Ok(())
 }
+
+#[test]
+fn ftp_fiok_mentes_elutasitja_a_sortorest_es_vezerlokaraktert_991() -> Result<(), String> {
+    let beall = MemoriaBeallitas::default();
+    let titok = MemoriaTitok::default();
+    let tar = FtpFiokTar::uj(&beall, &titok);
+
+    let esetek = [
+        (
+            "sortörés a jelszóban",
+            ("N", "host", "user", "/"),
+            "pw\nadd",
+        ),
+        (
+            "kocsivissza a jelszóban",
+            ("N", "host", "user", "/"),
+            "pw\radd",
+        ),
+        ("tabulátor a jelszóban", ("N", "host", "user", "/"), "pw\t1"),
+        ("esc a jelszóban", ("N", "host", "user", "/"), "pw\x1b[31m"),
+        ("null bájt a jelszóban", ("N", "host", "user", "/"), "pw\0x"),
+        (
+            "del vezérlő a jelszóban",
+            ("N", "host", "user", "/"),
+            "pw\x7fx",
+        ),
+        (
+            "sortörés a fióknév végén",
+            ("Nev\n", "host", "user", "/"),
+            "pw",
+        ),
+        (
+            "tabulátor a fióknévben",
+            ("Nev\t1", "host", "user", "/"),
+            "pw",
+        ),
+        (
+            "sortörés a kiszolgáló elején",
+            ("N", "\nhost", "user", "/"),
+            "pw",
+        ),
+        (
+            "vezérlőkarakter a kiszolgálóban",
+            ("N", "ho\x07st", "user", "/"),
+            "pw",
+        ),
+        (
+            "vezérlőkarakter a felhasználóban",
+            ("N", "host", "us\x1ber", "/"),
+            "pw",
+        ),
+        (
+            "vezérlőkarakter a gyökérben",
+            ("N", "host", "user", "/\tweb"),
+            "pw",
+        ),
+    ];
+
+    for (nev, mezok, jelszo) in esetek {
+        let eredmeny = tar.ment("", mezok, jelszo);
+        let hiba = eredmeny
+            .err()
+            .ok_or_else(|| format!("{nev}: nem adott hibát"))?;
+        assert!(
+            hiba.contains("sortörést") || hiba.contains("vezérlőkaraktert"),
+            "{nev}: váratlan hibaüzenet: {hiba}"
+        );
+    }
+    assert!(tar.listaz().is_empty());
+    assert!(titok.0.lock().map_err(|h| h.to_string())?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn macos_kulcstar_idezojel_elutasitja_a_sortorest_es_vezerlokaraktert_991() -> Result<(), String> {
+    assert_eq!(
+        crate::webexport_ftp::macos_idezojelbe("titok\"a\\b")?,
+        "\"titok\\\"a\\\\b\""
+    );
+    for hibas in ["a\nb", "a\rb", "a\tb", "a\x1bb", "a\0b"] {
+        assert!(
+            crate::webexport_ftp::macos_idezojelbe(hibas).is_err(),
+            "{hibas:?} átment a macOS-idézőjelezésen"
+        );
+    }
+    Ok(())
+}

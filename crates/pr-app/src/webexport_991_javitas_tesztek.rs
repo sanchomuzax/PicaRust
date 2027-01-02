@@ -2,6 +2,7 @@
 //! a mappasor helyi menüjének album-nézeti szűrése.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 
@@ -12,7 +13,8 @@ use crate::kijeloles::Kijeloles;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::oldalsav::Valtas;
 use crate::racsmodell::RacsModell;
-use crate::MenuAllapot;
+use crate::ures_allapot::tesztek::{vagolap_ir, vagolap_olvas};
+use crate::{MenuAllapot, SzovegMenuAllapot};
 
 #[test]
 fn hibas_ekezetes_svg_mellett_is_betoltodnek_a_sablonok_beallitasok_es_fiokok_991(
@@ -334,5 +336,383 @@ fn mappasor_helyi_menu_export_szuri_a_zart_gyujtemeny_es_rejtett_kepeket_991() -
     );
     assert_eq!(f.get_hiba_uzenet().as_str(), "Nincs exportálható kép.");
     assert!(!cel_zart.exists());
+    Ok(())
+}
+
+#[test]
+fn ftp_jelszomezobol_ctrl_insert_shift_delete_es_cmd_nem_masol_991() -> Result<(), String> {
+    vagolap_ir(None);
+    let (ablak, app) = probaablak()?;
+    ablak.set_size(PhysicalSize::new(1000, 680));
+    crate::menusor_felulet::bekot_kilepessel(&app, || {});
+
+    let tmp = Ideiglenes::uj("ftp-pw-shortcuts")?;
+    let (allapot, _) = teszt_mappa_allapottal(tmp.path(), "2024-nyar", 1)?;
+    let vez = bekot(
+        &app,
+        allapot,
+        None,
+        WebExportKornyezet {
+            titok_forras: Arc::new(|| Box::new(MemoriaTitokKliens(Default::default()))),
+            ..WebExportKornyezet::default()
+        },
+    );
+
+    app.global::<WebExportAllapot>()
+        .invoke_nyitas_kerve(true, Default::default());
+    varj_feltetelre(&app, &ablak, &vez, |a| {
+        a.global::<WebExportAllapot>().get_ftp_szerkeszto_nyitva()
+    })?;
+
+    let f = app.global::<WebExportAllapot>();
+    let (fx, fy) = (f.get_ftp_lap_x(), f.get_ftp_lap_y());
+    kivalaszt_es_gepel(&ablak, fx + 80.0, fy + 246.0, "TitokJelszo991");
+    assert_eq!(f.get_ftp_fiok_jelszo().as_str(), "TitokJelszo991");
+
+    let mindent_kijelol = || {
+        let ctrl: slint::SharedString = Key::Control.into();
+        let a: slint::SharedString = "a".into();
+        ablak.dispatch_event(WindowEvent::KeyPressed { text: ctrl.clone() });
+        ablak.dispatch_event(WindowEvent::KeyPressed { text: a.clone() });
+        ablak.dispatch_event(WindowEvent::KeyReleased { text: a });
+        ablak.dispatch_event(WindowEvent::KeyReleased { text: ctrl });
+    };
+    let modosito_es_bill = |modosito: Key, bill: slint::SharedString| {
+        let m: slint::SharedString = modosito.into();
+        ablak.dispatch_event(WindowEvent::KeyPressed { text: m.clone() });
+        ablak.dispatch_event(WindowEvent::KeyPressed { text: bill.clone() });
+        ablak.dispatch_event(WindowEvent::KeyReleased { text: bill });
+        ablak.dispatch_event(WindowEvent::KeyReleased { text: m });
+        slint::platform::update_timers_and_animations();
+    };
+
+    for (nev, modosito, bill) in [
+        ("Ctrl+Insert", Key::Control, Key::Insert.into()),
+        ("Shift+Delete", Key::Shift, Key::Delete.into()),
+        ("Cmd+C", Key::Meta, "c".into()),
+        ("Cmd+X", Key::Meta, "x".into()),
+    ] {
+        vagolap_ir(Some("marad"));
+        mindent_kijelol();
+        modosito_es_bill(modosito, bill);
+        assert_eq!(
+            vagolap_olvas().as_deref(),
+            Some("marad"),
+            "{nev} a vágólapra másolta a jelszót"
+        );
+        assert_eq!(
+            f.get_ftp_fiok_jelszo().as_str(),
+            "TitokJelszo991",
+            "{nev} módosította a jelszómezőt"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn szovegmenu_jelszo_koveti_a_fokuszt_ket_mezoben_991() -> Result<(), String> {
+    vagolap_ir(None);
+    let (ablak, app) = probaablak()?;
+    ablak.set_size(PhysicalSize::new(1000, 680));
+    crate::menusor_felulet::bekot_kilepessel(&app, || {});
+    crate::helyimenu_felulet::bekot(&app);
+
+    let tmp = Ideiglenes::uj("szoveg-jelszo-fokusz")?;
+    let (allapot, _) = teszt_mappa_allapottal(tmp.path(), "2024-nyar", 1)?;
+    let vez = bekot(
+        &app,
+        allapot,
+        None,
+        WebExportKornyezet {
+            titok_forras: Arc::new(|| Box::new(MemoriaTitokKliens(Default::default()))),
+            ..WebExportKornyezet::default()
+        },
+    );
+
+    app.global::<WebExportAllapot>()
+        .invoke_nyitas_kerve(true, Default::default());
+    varj_feltetelre(&app, &ablak, &vez, |a| {
+        a.global::<WebExportAllapot>().get_ftp_szerkeszto_nyitva()
+    })?;
+
+    let f = app.global::<WebExportAllapot>();
+    let (fx, fy) = (f.get_ftp_lap_x(), f.get_ftp_lap_y());
+    kivalaszt_es_gepel(&ablak, fx + 80.0, fy + 188.0, "felhasznalo");
+    kivalaszt_es_gepel(&ablak, fx + 80.0, fy + 246.0, "titok");
+
+    // Kijelölés és jobb kattintás a jelszómezőben: a SzovegMenuAllapot.jelszo igaz,
+    // a Másolás és a Kivágás tiltott
+    let ctrl: slint::SharedString = Key::Control.into();
+    let a: slint::SharedString = "a".into();
+    ablak.dispatch_event(WindowEvent::KeyPressed { text: ctrl.clone() });
+    ablak.dispatch_event(WindowEvent::KeyPressed { text: a.clone() });
+    ablak.dispatch_event(WindowEvent::KeyReleased { text: a });
+    ablak.dispatch_event(WindowEvent::KeyReleased { text: ctrl });
+
+    let pos = LogicalPosition::new(fx + 80.0, fy + 246.0);
+    ablak.dispatch_event(WindowEvent::PointerMoved { position: pos });
+    ablak.dispatch_event(WindowEvent::PointerPressed {
+        position: pos,
+        button: PointerEventButton::Right,
+    });
+    ablak.dispatch_event(WindowEvent::PointerReleased {
+        position: pos,
+        button: PointerEventButton::Right,
+    });
+    let _ = rajz(&ablak);
+    assert!(app.global::<SzovegMenuAllapot>().get_jelszo());
+    assert!(!elerheto(&app, "textMenuCopy"));
+    assert!(!elerheto(&app, "textMenuCut"));
+
+    // Helyi menü bezárása, majd kattintás a másik (nem jelszó) mezőbe jobb kattintás nélkül
+    let esc: slint::SharedString = Key::Escape.into();
+    ablak.dispatch_event(WindowEvent::KeyPressed { text: esc.clone() });
+    ablak.dispatch_event(WindowEvent::KeyReleased { text: esc });
+    kattint(&ablak, fx + 80.0, fy + 188.0);
+    let _ = rajz(&ablak);
+
+    assert!(
+        !app.global::<SzovegMenuAllapot>().get_jelszo(),
+        "a másik mezőbe kattintás után is beragadt a SzovegMenuAllapot.jelszo"
+    );
+    assert!(
+        elerheto(&app, "textMenuCopy"),
+        "a másik mezőben szürke maradt a Másolás"
+    );
+    assert!(
+        elerheto(&app, "textMenuCut"),
+        "a másik mezőben szürke maradt a Kivágás"
+    );
+
+    // Visszakattintva a jelszómezőbe újra tiltott lesz, jobb kattintás nélkül is
+    kattint(&ablak, fx + 80.0, fy + 246.0);
+    let _ = rajz(&ablak);
+    assert!(app.global::<SzovegMenuAllapot>().get_jelszo());
+    assert!(!elerheto(&app, "textMenuCopy"));
+    assert!(!elerheto(&app, "textMenuCut"));
+    Ok(())
+}
+
+#[test]
+fn ftp_fiok_mentes_elutasitja_a_vezerlokaraktert_feluleten_991() -> Result<(), String> {
+    let (ablak, app) = probaablak()?;
+    ablak.set_size(PhysicalSize::new(1000, 680));
+    let tmp = Ideiglenes::uj("ftp-ctrl-ui")?;
+    let gyorstar = tmp.path().join("gyorstar");
+    std::fs::create_dir_all(&gyorstar).map_err(hiba)?;
+    let (allapot, _) = teszt_mappa_allapottal(tmp.path(), "2024-nyar", 1)?;
+
+    let vez = bekot(
+        &app,
+        allapot,
+        None,
+        WebExportKornyezet {
+            gyorstar: Some(gyorstar),
+            titok_forras: Arc::new(|| Box::new(MemoriaTitokKliens(Default::default()))),
+            ..WebExportKornyezet::default()
+        },
+    );
+    app.global::<WebExportAllapot>()
+        .invoke_nyitas_kerve(true, Default::default());
+    varj_feltetelre(&app, &ablak, &vez, |a| {
+        a.global::<WebExportAllapot>().get_ftp_szerkeszto_nyitva()
+    })?;
+
+    let f = app.global::<WebExportAllapot>();
+    for (nev, host, jelszo) in [
+        ("Teszt\tNev", "127.0.0.1", "pw"),
+        ("Teszt", "127.0.0.1\n", "pw"),
+        ("Teszt", "127.0.0.1", "pw\x1b[31m"),
+    ] {
+        f.set_ftp_fiok_nev(nev.into());
+        f.set_ftp_fiok_kiszolgalo(host.into());
+        f.set_ftp_fiok_felhasznalo("user".into());
+        f.set_ftp_fiok_gyoker("/".into());
+        f.set_ftp_fiok_jelszo(jelszo.into());
+        f.set_ftp_fiok_hiba(Default::default());
+        f.invoke_ftp_mentes_kerve();
+        varj_feltetelre(&app, &ablak, &vez, |a| {
+            !a.global::<WebExportAllapot>()
+                .get_ftp_fiok_hiba()
+                .is_empty()
+                || !a.global::<WebExportAllapot>().get_ftp_szerkeszto_nyitva()
+        })?;
+        assert!(
+            f.get_ftp_szerkeszto_nyitva(),
+            "hibás bemenetnél bezárult a szerkesztő"
+        );
+        assert!(
+            !f.get_ftp_fiok_hiba().is_empty(),
+            "a vezérlőkarakteres bemenet nem adott hibát"
+        );
+        assert_eq!(f.get_ftp_fiokok().row_count(), 0);
+    }
+    Ok(())
+}
+
+#[test]
+fn ftp_mentes_fut_visszaall_ha_a_hatterszal_valasz_nelkul_kilep_991() -> Result<(), String> {
+    struct EloszorPanikoloTitok {
+        panikoljon: Arc<AtomicBool>,
+        tarolo: Arc<KozosMemoriaTitok>,
+    }
+
+    impl TitokTar for EloszorPanikoloTitok {
+        fn jelszo_olvas(&self, szolg: &str, fiok: &str) -> Result<Option<String>, String> {
+            MemoriaTitokKliens(Arc::clone(&self.tarolo)).jelszo_olvas(szolg, fiok)
+        }
+
+        fn jelszo_ment(&self, szolg: &str, fiok: &str, jelszo: &str) -> Result<(), String> {
+            if self.panikoljon.swap(false, AtomicOrdering::SeqCst) {
+                std::panic::resume_unwind(Box::new("szándékos kulcstár-megszakítás"));
+            }
+            MemoriaTitokKliens(Arc::clone(&self.tarolo)).jelszo_ment(szolg, fiok, jelszo)
+        }
+
+        fn jelszo_torol(&self, szolg: &str, fiok: &str) -> Result<(), String> {
+            MemoriaTitokKliens(Arc::clone(&self.tarolo)).jelszo_torol(szolg, fiok)
+        }
+    }
+
+    let (ablak, app) = probaablak()?;
+    ablak.set_size(PhysicalSize::new(1000, 680));
+    let tmp = Ideiglenes::uj("ftp-panic-recover")?;
+    let gyorstar = tmp.path().join("gyorstar");
+    std::fs::create_dir_all(&gyorstar).map_err(hiba)?;
+    let (allapot, _) = teszt_mappa_allapottal(tmp.path(), "2024-nyar", 1)?;
+
+    let panikoljon = Arc::new(AtomicBool::new(true));
+    let tarolo = Arc::new(KozosMemoriaTitok::default());
+    let p_klon = Arc::clone(&panikoljon);
+    let t_klon = Arc::clone(&tarolo);
+    let vez = bekot(
+        &app,
+        allapot,
+        None,
+        WebExportKornyezet {
+            gyorstar: Some(gyorstar),
+            titok_forras: Arc::new(move || {
+                Box::new(EloszorPanikoloTitok {
+                    panikoljon: Arc::clone(&p_klon),
+                    tarolo: Arc::clone(&t_klon),
+                })
+            }),
+            ..WebExportKornyezet::default()
+        },
+    );
+
+    app.global::<WebExportAllapot>()
+        .invoke_nyitas_kerve(true, Default::default());
+    varj_feltetelre(&app, &ablak, &vez, |a| {
+        a.global::<WebExportAllapot>().get_ftp_szerkeszto_nyitva()
+    })?;
+
+    let f = app.global::<WebExportAllapot>();
+    f.set_ftp_fiok_nev("Teszt".into());
+    f.set_ftp_fiok_kiszolgalo("127.0.0.1".into());
+    f.set_ftp_fiok_felhasznalo("user".into());
+    f.set_ftp_fiok_gyoker("/".into());
+    f.set_ftp_fiok_jelszo("pw".into());
+
+    // Első mentés: a háttérszál válasz nélkül pánikolva kilép
+    f.invoke_ftp_mentes_kerve();
+    let hatarido = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < hatarido {
+        vez.utem_most(&app);
+        let m = vez.kozos.munkamenet.borrow();
+        if !m.ftp_mentes_fut && m.csatornak.is_empty() {
+            break;
+        }
+        drop(m);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        !vez.kozos.munkamenet.borrow().ftp_mentes_fut,
+        "a megszakadt háttérszál után az ftp_mentes_fut beragadt"
+    );
+
+    // Második mentés: az újabb hívásnak már el kell indulnia és sikerülnie kell
+    f.invoke_ftp_mentes_kerve();
+    varj_feltetelre(&app, &ablak, &vez, |a| {
+        a.global::<WebExportAllapot>().get_ftp_fiokok().row_count() == 1
+    })?;
+    assert!(!f.get_ftp_szerkeszto_nyitva());
+    Ok(())
+}
+
+#[test]
+fn ftp_fiok_torles_kulcstarhibanal_elhagyja_a_torolt_fiokot_991() -> Result<(), String> {
+    let (ablak, app) = probaablak()?;
+    ablak.set_size(PhysicalSize::new(1000, 680));
+    let tmp = Ideiglenes::uj("ftp-del-editor")?;
+    let gyorstar = tmp.path().join("gyorstar");
+    std::fs::create_dir_all(&gyorstar).map_err(hiba)?;
+    let (allapot, _) = teszt_mappa_allapottal(tmp.path(), "2024-nyar", 1)?;
+
+    struct HibasTorles(Arc<KozosMemoriaTitok>);
+    impl TitokTar for HibasTorles {
+        fn jelszo_olvas(&self, szolg: &str, fiok: &str) -> Result<Option<String>, String> {
+            MemoriaTitokKliens(Arc::clone(&self.0)).jelszo_olvas(szolg, fiok)
+        }
+        fn jelszo_ment(&self, szolg: &str, fiok: &str, jelszo: &str) -> Result<(), String> {
+            MemoriaTitokKliens(Arc::clone(&self.0)).jelszo_ment(szolg, fiok, jelszo)
+        }
+        fn jelszo_torol(&self, _szolg: &str, _fiok: &str) -> Result<(), String> {
+            Err("kulcstár hiba".to_owned())
+        }
+    }
+
+    let titok = Arc::new(KozosMemoriaTitok::default());
+    let tk = Arc::clone(&titok);
+    let vez = bekot(
+        &app,
+        allapot,
+        None,
+        WebExportKornyezet {
+            gyorstar: Some(gyorstar.clone()),
+            titok_forras: Arc::new(move || Box::new(HibasTorles(Arc::clone(&tk)))),
+            ..WebExportKornyezet::default()
+        },
+    );
+
+    let ini = IniBeallitasTar::uj(gyorstar);
+    let tk_ment = MemoriaTitokKliens(titok);
+    let fiok = FtpFiokTar::uj(&ini, &tk_ment).ment("", ("T", "127.0.0.1", "u", "/"), "pw")?;
+
+    app.global::<WebExportAllapot>()
+        .invoke_nyitas_kerve(true, Default::default());
+    varj_feltetelre(&app, &ablak, &vez, |a| {
+        a.global::<WebExportAllapot>().get_ftp_fiokok().row_count() == 1
+    })?;
+    app.global::<WebExportAllapot>()
+        .invoke_ftp_kezeles_kerve(fiok.account_id.into());
+    varj_feltetelre(&app, &ablak, &vez, |a| {
+        a.global::<WebExportAllapot>().get_ftp_szerkeszto_nyitva()
+    })?;
+    let f = app.global::<WebExportAllapot>();
+    assert!(!f.get_ftp_szerkesztett_id().is_empty());
+    assert_eq!(f.get_ftp_fiok_nev().as_str(), "T");
+
+    let _ = rajz(&ablak);
+    let (fx, fy) = (f.get_ftp_lap_x(), f.get_ftp_lap_y());
+    kattint(&ablak, fx + 70.0, fy + 365.0);
+    varj_feltetelre(&app, &ablak, &vez, |a| {
+        !a.global::<WebExportAllapot>()
+            .get_ftp_fiok_hiba()
+            .is_empty()
+    })?;
+
+    assert!(
+        f.get_ftp_szerkesztett_id().is_empty(),
+        "a szerkesztő a törölt fiók azonosítóján maradt"
+    );
+    assert_eq!(f.get_ftp_fiok_nev().as_str(), "");
+    assert_eq!(f.get_ftp_fiok_kiszolgalo().as_str(), "");
+    assert_eq!(f.get_ftp_fiok_felhasznalo().as_str(), "");
+    assert_eq!(f.get_ftp_fiok_gyoker().as_str(), "/");
+    assert_eq!(f.get_ftp_fiokok().row_count(), 0);
+    // A Törlés gomb innentől tiltott: az újabb kattintás nem küld újabb törlést
+    kattint(&ablak, fx + 70.0, fy + 365.0);
+    assert!(!vez.kozos.munkamenet.borrow().ftp_mentes_fut);
     Ok(())
 }

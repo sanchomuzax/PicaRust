@@ -118,6 +118,12 @@ pub(super) struct ForrasPillanatkep {
     pub(super) bemenetek: Vec<MediaBemenet>,
 }
 
+pub(super) struct HatterCsatorna {
+    pub(super) ftp_fiok: bool,
+    pub(super) kapott: bool,
+    pub(super) vevo: Receiver<HatterUzenet>,
+}
+
 #[derive(Default)]
 pub(super) struct Munkamenet {
     pub(super) generacio: u64,
@@ -128,7 +134,7 @@ pub(super) struct Munkamenet {
     pub(super) bemenetek: Vec<MediaBemenet>,
     pub(super) megszakitas: Option<Arc<AtomicBool>>,
     /// A futó háttérmunkák csatornái: egy új munka nem dobhatja el a korábbi eredményét.
-    pub(super) csatornak: Vec<Receiver<HatterUzenet>>,
+    pub(super) csatornak: Vec<HatterCsatorna>,
     /// Fiókmentés vagy -törlés fut: a második kattintás nem hoz létre újabb fiókot.
     pub(super) ftp_mentes_fut: bool,
     pub(super) elonezetek: HashMap<String, ElonezetAdat>,
@@ -299,6 +305,7 @@ fn bekot_visszahivasok(app: &AppWindow, kozos: &Rc<Kozos>) {
                 f.set_nyitva(false);
                 f.set_ftp_szerkeszto_nyitva(false);
                 f.set_nyitott_lista(0);
+                app.global::<crate::SzovegMenuAllapot>().set_jelszo(false);
             }
         });
     }
@@ -449,6 +456,7 @@ fn nyitas(app: &AppWindow, k: &Rc<Kozos>, ftp_mod: bool, forras: &str) {
     f.set_nyitott_lista(0);
     f.set_megszakitas_kerdes(false);
     f.set_ftp_szerkeszto_nyitva(false);
+    app.global::<crate::SzovegMenuAllapot>().set_jelszo(false);
     f.set_meret_index(i32::try_from(ALAP_MERET_INDEX).unwrap_or(3));
     f.set_film_index(0);
     f.set_sablon_id(nyito_sablon(ftp_mod).into());
@@ -468,22 +476,40 @@ fn nyito_sablon(ftp_mod: bool) -> &'static str {
 }
 
 fn utem(app: &AppWindow, k: &Kozos) {
+    let mut ftp_megszakadt = false;
     let uzenetek: Vec<HatterUzenet> = {
         let mut m = k.munkamenet.borrow_mut();
         if m.csatornak.is_empty() {
             Vec::new()
         } else {
             let mut lista = Vec::new();
-            m.csatornak.retain(|csat| loop {
-                match csat.try_recv() {
-                    Ok(uz) => lista.push(uz),
+            m.csatornak.retain_mut(|csat| loop {
+                match csat.vevo.try_recv() {
+                    Ok(uz) => {
+                        csat.kapott = true;
+                        lista.push(uz);
+                    }
                     Err(TryRecvError::Empty) => break true,
-                    Err(TryRecvError::Disconnected) => break false,
+                    Err(TryRecvError::Disconnected) => {
+                        if csat.ftp_fiok && !csat.kapott {
+                            ftp_megszakadt = true;
+                        }
+                        break false;
+                    }
                 }
             });
+            if ftp_megszakadt {
+                m.ftp_mentes_fut = false;
+            }
             lista
         }
     };
+    if ftp_megszakadt {
+        let f = app.global::<WebExportAllapot>();
+        if f.get_ftp_fiok_hiba().is_empty() {
+            f.set_ftp_fiok_hiba("Az FTP-fiók művelete váratlanul megszakadt.".into());
+        }
+    }
 
     let volt_uzenet = !uzenetek.is_empty();
     for uz in uzenetek {
@@ -628,19 +654,18 @@ fn feldolgoz_uzenet(app: &AppWindow, k: &Kozos, uz: HatterUzenet) {
             let torolve_listabol =
                 !szerkesztett.is_empty() && !fiokok.iter().any(|x| x.account_id == szerkesztett);
             ftp_fiok_modellt_frissit(app, fiokok, &kivalasztott, k);
-            if let Some(h) = hiba {
-                f.set_ftp_fiok_hiba(h.into());
-            } else {
-                f.set_ftp_fiok_hiba(SharedString::default());
-            }
             if bezar_szerkeszto {
                 // a mentett jelszó nem marad a felületen
                 f.set_ftp_fiok_jelszo(SharedString::default());
                 f.set_ftp_szerkeszto_nyitva(false);
-            } else if uj_mod {
+                app.global::<crate::SzovegMenuAllapot>().set_jelszo(false);
+            } else if uj_mod || torolve_listabol {
                 ftp_uj_mezok(&f);
-            } else if torolve_listabol {
-                f.set_ftp_szerkesztett_id(SharedString::default());
+            }
+            if let Some(h) = hiba {
+                f.set_ftp_fiok_hiba(h.into());
+            } else {
+                f.set_ftp_fiok_hiba(SharedString::default());
             }
         }
     }

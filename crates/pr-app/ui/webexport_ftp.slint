@@ -119,6 +119,7 @@ export global WebExportAllapot {
             self.nyitott-lista = 0;
         } else if (self.ftp-szerkeszto-nyitva) {
             self.ftp-szerkeszto-nyitva = false;
+            SzovegMenuAllapot.jelszo = false;
         } else {
             self.bezaras-kerve();
         }
@@ -168,6 +169,7 @@ export component WebExportSzovegMezo inherits Rectangle {
         visszavonhato: root.visszavonhato;
         csak-olvashato: !root.engedelyezett;
         jelszo: root.jelszo;
+        fokuszban: beviteli.has-focus;
         fokusz-kerve => { beviteli.focus(); }
     }
 
@@ -201,10 +203,14 @@ export component WebExportSzovegMezo inherits Rectangle {
                 WebExportAllapot.billentyu(esemeny.text);
                 return accept;
             }
-            if (root.jelszo && esemeny.modifiers.control && !esemeny.modifiers.alt
-                    && !esemeny.modifiers.meta
-                    && (esemeny.text == "c" || esemeny.text == "C"
-                        || esemeny.text == "x" || esemeny.text == "X")) {
+            if (root.jelszo && !esemeny.modifiers.alt && (
+                    ((esemeny.modifiers.control || esemeny.modifiers.meta)
+                        && (esemeny.text == "c" || esemeny.text == "C"
+                            || esemeny.text == "x" || esemeny.text == "X"))
+                    || (esemeny.modifiers.control && !esemeny.modifiers.meta
+                        && esemeny.text == Key.Insert)
+                    || (esemeny.modifiers.shift && !esemeny.modifiers.control
+                        && !esemeny.modifiers.meta && esemeny.text == Key.Delete))) {
                 return accept;
             }
             SzovegMenuAllapot.mezo-kurzor(root.mezo-id, self.text,
@@ -445,7 +451,10 @@ export component FtpFiokParbeszed inherits Rectangle {
             width: 57px;
             height: 29px;
             felirat: "Mégse";
-            kattintva => { WebExportAllapot.ftp-szerkeszto-nyitva = false; }
+            kattintva => {
+                WebExportAllapot.ftp-szerkeszto-nyitva = false;
+                SzovegMenuAllapot.jelszo = false;
+            }
         }
 
         PicasaGomb {

@@ -63,9 +63,11 @@ impl FtpFeltolto {
             jelszo,
         ]
         .iter()
-        .any(|s| s.contains('\r') || s.contains('\n'))
+        .any(|s| super::van_vezerlo_karakter(s))
         {
-            return Err("Az FTP-fiók mezői nem tartalmazhatnak sortörést.".to_owned());
+            return Err(
+                "Az FTP-fiók mezői nem tartalmazhatnak sortörést vagy vezérlőkaraktert.".to_owned(),
+            );
         }
         let mut fajlok = Vec::new();
         fajlok_gyujtese(export_mappa, export_mappa, &mut fajlok)?;

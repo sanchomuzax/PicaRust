@@ -347,6 +347,7 @@ export component PicasaAtvetelDialog inherits Rectangle {
                 kijelolt: forras-mezo.anchor-position-byte-offset != forras-mezo.cursor-position-byte-offset;
                 nem-ures: forras-mezo.text != "";
                 visszavonhato: root.visszavonhato;
+                fokuszban: forras-mezo.has-focus;
                 fokusz-kerve => { forras-mezo.focus(); }
             }
             forras-mezo := TextInput {
