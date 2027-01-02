@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.181.0] - 2027-01-02
+
+- A rejtett, éppen lecsatolt mappa megjelenítése tájékoztató üzenetet ad, a mappa rejtett marad. (#1083)
+
 ## [0.180.0] - 2027-01-02
 
 - Új próbák védik a beolvasás szélső eseteit: az új mappába mentett másolat és az átmásolt mappa magától megjelenik, a festett vonások bájtra megmaradnak, a 270 fokkal forgatott kép 1:1 mérete helyes (#1116).
