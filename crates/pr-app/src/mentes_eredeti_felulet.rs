@@ -61,6 +61,8 @@ enum Keres {
     KulsoVizsgalat(Vec<PathBuf>),
     Mentes(Vec<PathBuf>),
     Vissza(VisszaMuvelet, Vec<PathBuf>),
+    #[cfg(test)]
+    TesztKapu(Sender<()>, Receiver<()>),
     Leallas,
 }
 
@@ -173,9 +175,16 @@ fn munkas_szal(
             != Some(false)
     };
     let van_mentendo = |utak: &[PathBuf]| !mentendok(utak).is_empty();
+    #[cfg(test)]
+    let mut teszt_kapu: Option<(Sender<()>, Receiver<()>)> = None;
     for keres in be {
         let valasz = match keres {
             Keres::Leallas => break,
+            #[cfg(test)]
+            Keres::TesztKapu(indult, enged) => {
+                teszt_kapu = Some((indult, enged));
+                continue;
+            }
             Keres::Proba {
                 celok,
                 helyi,
@@ -210,6 +219,8 @@ fn munkas_szal(
                 Valasz::KulsoVizsgalva(vissza::kulso_db(&utak, gyorstar.as_deref()))
             }
             Keres::Mentes(utak) => {
+                #[cfg(test)]
+                vissza::teszt_kapun_var(&mut teszt_kapu);
                 let friss_ini = bevarva();
                 let panik = Hiba::Formatum;
                 let vegrehajt = |ut: &Path| {
@@ -232,6 +243,8 @@ fn munkas_szal(
                 ))
             }
             Keres::Vissza(muvelet, utak) => {
+                #[cfg(test)]
+                vissza::teszt_kapun_var(&mut teszt_kapu);
                 let friss_ini = bevarva();
                 let panik = VisszaHiba::from(Hiba::Lemez(2));
                 let vegrehajt = |ut: &Path| {
@@ -410,6 +423,7 @@ impl Felulet {
         app.global::<HibasavAllapot>()
             .set_mentes_visszaallitas(false);
         if self.keres.send(Keres::Mentes(utak)).is_ok() {
+            app.global::<HibasavAllapot>().set_mentes_eredeti_fut(true);
             haladas_mutatasa(app, sor.haladas);
         } else {
             sor.foglalt = false;
@@ -553,6 +567,7 @@ impl Felulet {
     /// A köteg végén a haladás eltűnik, a szerkesztő feloldódik, a hibaablakok sorra jönnek.
     fn koteg_lezarva(&self, app: &AppWindow, hibak: Vec<(&'static str, String)>) {
         haladas_mutatasa(app, (0, 0));
+        app.global::<HibasavAllapot>().set_mentes_eredeti_fut(false);
         self.mindet_feloldja();
         let mut sor = self.sor.borrow_mut();
         sor.hibak = hibak;

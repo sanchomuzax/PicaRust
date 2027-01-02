@@ -28,6 +28,9 @@ const FORGATAS_SZOVEG: &str = "Egy vagy több képet nem lehetett elforgatni a f
 pub(super) fn teszt_kesz_sorszam() -> u64 {
     sor_kapu::teszt_kesz_sorszam()
 }
+pub(crate) fn munka_fut() -> bool {
+    sor_kapu::fuggo_effekt()
+}
 #[cfg(test)]
 pub(in crate::felulet) fn teszt_kovetkezo_munkat_lassit(
     indult: Sender<()>,
@@ -789,3 +792,5 @@ mod forgatas_csillag_tesztek;
 #[cfg(test)]
 #[path = "csoportos_szerkesztes_tesztek.rs"]
 mod tesztek;
+#[cfg(test)]
+pub(crate) use tesztek::teszt_munka_fut_beallit;
